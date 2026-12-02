@@ -795,6 +795,21 @@
       "description": "Lines scrolled per wheel event in fullscreen mode; numeric values are clamped from 1 to 100.",
       "default": "auto"
     },
+    "sidebar": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Show the session sidebar in fullscreen mode.",
+          "default": true
+        },
+        "width": {
+          "type": "number",
+          "description": "Session sidebar width in terminal columns; values are clamped from 20 to 60.",
+          "default": 32
+        }
+      }
+    },
     "queueMode": {
       "anyOf": [
         {

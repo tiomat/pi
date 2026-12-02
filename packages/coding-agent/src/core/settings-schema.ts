@@ -87,6 +87,21 @@ const RetrySettingsSchema = Type.Object({
 	),
 });
 
+const SidebarSettingsSchema = Type.Object({
+	enabled: Type.Optional(
+		Type.Boolean({
+			description: "Show the session sidebar in fullscreen mode.",
+			default: SETTINGS_DEFAULTS.sidebar.enabled,
+		}),
+	),
+	width: Type.Optional(
+		Type.Number({
+			description: "Session sidebar width in terminal columns; values are clamped from 20 to 60.",
+			default: SETTINGS_DEFAULTS.sidebar.width,
+		}),
+	),
+});
+
 const TerminalSettingsSchema = Type.Object({
 	showImages: Type.Optional(
 		Type.Boolean({
@@ -484,6 +499,7 @@ export const SettingsSchema = Type.Object(
 				default: SETTINGS_DEFAULTS.fullscreenWheelScrollLines,
 			}),
 		),
+		sidebar: Type.Optional(SidebarSettingsSchema),
 		queueMode: Type.Optional(
 			Type.Union([Type.Literal("all"), Type.Literal("one-at-a-time")], {
 				description: "Legacy setting migrated to steeringMode.",
@@ -511,6 +527,7 @@ export interface BranchSummarySettings extends Static<typeof BranchSummarySettin
 export interface ProviderRetrySettings extends Static<typeof ProviderRetrySettingsSchema> {}
 export interface RetrySettings extends Omit<Static<typeof RetrySettingsSchema>, "maxDelayMs"> {}
 export interface TerminalSettings extends Static<typeof TerminalSettingsSchema> {}
+export interface SidebarSettings extends Static<typeof SidebarSettingsSchema> {}
 export interface ImageSettings extends Static<typeof ImageSettingsSchema> {}
 export interface ThinkingBudgetsSettings extends Static<typeof ThinkingBudgetsSettingsSchema> {}
 export type MermaidRenderingMode = NonNullable<Static<typeof MarkdownSettingsSchema>["mermaid"]>;

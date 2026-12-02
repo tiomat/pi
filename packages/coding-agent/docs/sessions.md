@@ -33,6 +33,12 @@ Use `/name` or `--name` to assign a recognizable session name. Run `/session` to
 
 The session picker lets you search, rename, and delete sessions. It can also show paths, change sorting, and limit results to named sessions. See [Keybindings](keybindings.md#sessions) for its shortcuts.
 
+In fullscreen mode, the session sidebar lists the sessions of the current directory beside the transcript. `ctrl+b` shows and focuses it; the arrow keys move the selection, `enter` switches to the highlighted session, a click on a row switches to that session, and `escape` returns to the editor. The `+ New session` row at the top of the list starts a new session in the current directory, by click or with `enter` on it; `/new` does the same from the editor. The list refreshes when it gets focus and after a session switch. See [Settings](settings.md#terminal-and-display) for `sidebar.enabled` and `sidebar.width`.
+
+One pi process shows one session at a time but keeps the sessions it has opened alive, so switching is a change of view rather than a reload: a session keeps its transcript, its model and settings, and a response that is still streaming keeps streaming while you look at another session. Its row keeps the `◐` marker until the turn settles, and switching back continues it where it was instead of resuming it from the file. Up to eight switched-away sessions stay live; past that, the oldest idle one is closed and reopened from disk on the next visit. Switching to a session that another pi process is working on is still refused, and a background session that asks for input through an extension shows that dialog on the session you are looking at.
+
+A session another pi process in the same directory is working on shows that same `◐` marker, refreshed every two seconds while the sidebar is visible. Each running pi publishes its own marker under `<agent-dir>/session-status/` and removes it on exit; markers of processes that are gone are cleaned up when the list is read.
+
 ## Choose how to branch
 
 Pi stores entries as a tree, so returning to an earlier point does not erase the branch you leave.

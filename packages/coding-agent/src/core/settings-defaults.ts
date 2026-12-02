@@ -72,4 +72,8 @@ export const SETTINGS_DEFAULTS = {
 	fullscreenScrollbar: "auto",
 	fullscreenCopyOnSelect: true,
 	fullscreenWheelScrollLines: "auto",
+	sidebar: {
+		enabled: true,
+		width: 32,
+	},
 } as const;
