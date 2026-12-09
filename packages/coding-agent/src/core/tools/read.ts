@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ImageContent, ModelImageResizeOptions, TextContent } from "@earendil-works/pi-ai";
 import { constants } from "fs";
 import { access as fsAccess, open as fsOpen, readFile as fsReadFile } from "fs/promises";
@@ -7,6 +8,7 @@ import { processImage } from "../../utils/image-process.ts";
 import { detectSupportedImageMimeTypeFromFile } from "../../utils/mime.ts";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
 import { resolveReadPathAsync } from "./path-utils.ts";
+import { hashContent, type ReadRegistry } from "./read-registry.ts";
 import { readRenderers } from "./renderers/read.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatSize, type TruncationResult, truncateHead } from "./truncate.ts";
@@ -98,6 +100,8 @@ export interface ReadToolOptions {
 	resizeOptions?: ModelImageResizeOptions;
 	/** Custom operations for file reading. Default: local filesystem */
 	operations?: ReadOperations;
+	/** Shared session registry; edit and write refuse files that changed since this read. */
+	readRegistry?: ReadRegistry;
 }
 
 /** The image block and its note, or the text for text files and images that could not be processed. */
@@ -144,6 +148,7 @@ async function selectLinesFromStream(
 	startLine: number,
 	limit: number | undefined,
 	signal: AbortSignal | undefined,
+	onChunk?: (chunk: Uint8Array) => void,
 ): Promise<SelectedLines> {
 	const endLine = limit === undefined ? Number.POSITIVE_INFINITY : startLine + limit;
 	// Non-fatal UTF-8 that keeps a byte order mark decodes like Buffer.toString("utf-8").
@@ -213,6 +218,7 @@ async function selectLinesFromStream(
 	for await (const chunk of chunks) {
 		// Leaving the loop closes the stream.
 		if (signal?.aborted) throw new Error("Operation aborted");
+		onChunk?.(chunk);
 		select(decoder.decode(chunk, { stream: true }));
 	}
 	select(decoder.decode());
@@ -233,6 +239,7 @@ export function createReadToolDefinition(
 	const autoResizeImages = options?.autoResizeImages ?? true;
 	const fallbackResizeOptions = options?.resizeOptions;
 	const ops = options?.operations ?? defaultReadOperations;
+	const readRegistry = options?.readRegistry;
 	return {
 		name: "read",
 		label: "read",
@@ -272,9 +279,11 @@ export function createReadToolDefinition(
 							const mimeType = ops.detectImageMimeType ? await ops.detectImageMimeType(absolutePath) : undefined;
 							let content: (TextContent | ImageContent)[];
 							let details: ReadToolDetails | undefined;
+							let contentHash: string | undefined;
 							if (mimeType) {
 								// Read image as binary.
 								const buffer = await ops.readFile(absolutePath);
+								if (readRegistry) contentHash = hashContent(buffer);
 								const processed = await processImage(buffer, mimeType, {
 									autoResizeImages,
 									resizeOptions: ctx?.model?.inputLimits?.images?.resize ?? fallbackResizeOptions,
@@ -297,15 +306,23 @@ export function createReadToolDefinition(
 								// Read text content. Convert offset from 1-indexed input to 0-indexed line access.
 								const startLine = offset ? Math.max(0, offset - 1) : 0;
 								const startLineDisplay = startLine + 1;
-								const { totalFileLines, truncation, firstLineBytes } =
-									ops.createReadStream && isStreamableRange(offset, limit)
-										? await selectLinesFromStream(
-												ops.createReadStream(absolutePath, { signal }),
-												startLine,
-												limit,
-												signal,
-											)
-										: selectLinesFromBuffer(await ops.readFile(absolutePath), startLine, limit);
+								const hasher = readRegistry ? createHash("sha256") : undefined;
+								let selectedLines: SelectedLines;
+								if (ops.createReadStream && isStreamableRange(offset, limit)) {
+									selectedLines = await selectLinesFromStream(
+										ops.createReadStream(absolutePath, { signal }),
+										startLine,
+										limit,
+										signal,
+										hasher ? (chunk) => hasher.update(chunk) : undefined,
+									);
+								} else {
+									const buffer = await ops.readFile(absolutePath);
+									hasher?.update(buffer);
+									selectedLines = selectLinesFromBuffer(buffer, startLine, limit);
+								}
+								contentHash = hasher?.digest("hex");
+								const { totalFileLines, truncation, firstLineBytes } = selectedLines;
 								if (aborted) return;
 								// Check if offset is out of bounds.
 								if (startLine >= totalFileLines) {
@@ -344,6 +361,9 @@ export function createReadToolDefinition(
 							}
 
 							if (aborted) return;
+							if (readRegistry && contentHash !== undefined) {
+								readRegistry.setHash(absolutePath, contentHash);
+							}
 							signal?.removeEventListener("abort", onAbort);
 							resolve({ content, details });
 						} catch (error: any) {

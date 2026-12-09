@@ -61,6 +61,7 @@ export {
 	type ReadToolInput,
 	type ReadToolOptions,
 } from "./read.ts";
+export { ReadRegistry } from "./read-registry.ts";
 export {
 	DEFAULT_MAX_BYTES,
 	DEFAULT_MAX_LINES,
@@ -88,6 +89,7 @@ import { createGrepTool, createGrepToolDefinition, type GrepToolOptions } from "
 import { createLsTool, createLsToolDefinition, type LsToolOptions } from "./ls.ts";
 import { createPowerShellTool, createPowerShellToolDefinition, type PowerShellToolOptions } from "./powershell.ts";
 import { createReadTool, createReadToolDefinition, type ReadToolOptions } from "./read.ts";
+import { ReadRegistry } from "./read-registry.ts";
 import { createWriteTool, createWriteToolDefinition, type WriteToolOptions } from "./write.ts";
 
 export type Tool = AgentTool<any>;
@@ -105,6 +107,8 @@ export const allToolNames: Set<ToolName> = new Set([
 ]);
 
 export interface ToolsOptions {
+	/** Shared read registry for the assembled read, edit and write tools. Default: a new registry per call. */
+	readRegistry?: ReadRegistry;
 	read?: ReadToolOptions;
 	bash?: BashToolOptions;
 	powershell?: PowerShellToolOptions;
@@ -162,11 +166,12 @@ export function createTool(toolName: ToolName, cwd: string, options?: ToolsOptio
 }
 
 export function createCodingToolDefinitions(cwd: string, options?: ToolsOptions): ToolDef[] {
+	const readRegistry = options?.readRegistry ?? new ReadRegistry();
 	return [
-		createReadToolDefinition(cwd, options?.read),
+		createReadToolDefinition(cwd, { ...options?.read, readRegistry }),
 		createBashToolDefinition(cwd, options?.bash),
-		createEditToolDefinition(cwd, options?.edit),
-		createWriteToolDefinition(cwd, options?.write),
+		createEditToolDefinition(cwd, { ...options?.edit, readRegistry }),
+		createWriteToolDefinition(cwd, { ...options?.write, readRegistry }),
 	];
 }
 
@@ -180,12 +185,13 @@ export function createReadOnlyToolDefinitions(cwd: string, options?: ToolsOption
 }
 
 export function createAllToolDefinitions(cwd: string, options?: ToolsOptions): Record<ToolName, ToolDef> {
+	const readRegistry = options?.readRegistry ?? new ReadRegistry();
 	return {
-		read: createReadToolDefinition(cwd, options?.read),
+		read: createReadToolDefinition(cwd, { ...options?.read, readRegistry }),
 		bash: createBashToolDefinition(cwd, options?.bash),
 		powershell: createPowerShellToolDefinition(cwd, options?.powershell),
-		edit: createEditToolDefinition(cwd, options?.edit),
-		write: createWriteToolDefinition(cwd, options?.write),
+		edit: createEditToolDefinition(cwd, { ...options?.edit, readRegistry }),
+		write: createWriteToolDefinition(cwd, { ...options?.write, readRegistry }),
 		grep: createGrepToolDefinition(cwd, options?.grep),
 		find: createFindToolDefinition(cwd, options?.find),
 		ls: createLsToolDefinition(cwd, options?.ls),
@@ -193,11 +199,12 @@ export function createAllToolDefinitions(cwd: string, options?: ToolsOptions): R
 }
 
 export function createCodingTools(cwd: string, options?: ToolsOptions): Tool[] {
+	const readRegistry = options?.readRegistry ?? new ReadRegistry();
 	return [
-		createReadTool(cwd, options?.read),
+		createReadTool(cwd, { ...options?.read, readRegistry }),
 		createBashTool(cwd, options?.bash),
-		createEditTool(cwd, options?.edit),
-		createWriteTool(cwd, options?.write),
+		createEditTool(cwd, { ...options?.edit, readRegistry }),
+		createWriteTool(cwd, { ...options?.write, readRegistry }),
 	];
 }
 
@@ -211,12 +218,13 @@ export function createReadOnlyTools(cwd: string, options?: ToolsOptions): Tool[]
 }
 
 export function createAllTools(cwd: string, options?: ToolsOptions): Record<ToolName, Tool> {
+	const readRegistry = options?.readRegistry ?? new ReadRegistry();
 	return {
-		read: createReadTool(cwd, options?.read),
+		read: createReadTool(cwd, { ...options?.read, readRegistry }),
 		bash: createBashTool(cwd, options?.bash),
 		powershell: createPowerShellTool(cwd, options?.powershell),
-		edit: createEditTool(cwd, options?.edit),
-		write: createWriteTool(cwd, options?.write),
+		edit: createEditTool(cwd, { ...options?.edit, readRegistry }),
+		write: createWriteTool(cwd, { ...options?.write, readRegistry }),
 		grep: createGrepTool(cwd, options?.grep),
 		find: createFindTool(cwd, options?.find),
 		ls: createLsTool(cwd, options?.ls),

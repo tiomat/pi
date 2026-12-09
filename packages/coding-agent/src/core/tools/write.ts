@@ -1,9 +1,10 @@
-import { mkdir as fsMkdir, writeFile as fsWriteFile } from "fs/promises";
+import { mkdir as fsMkdir, readFile as fsReadFile, writeFile as fsWriteFile } from "fs/promises";
 import { dirname } from "path";
 import { type Static, Type } from "typebox";
 import type { ExtensionContext, ToolDefinition } from "../extensions/types.ts";
 import { withFileMutationQueue } from "./file-mutation-queue.ts";
 import { resolveToCwd } from "./path-utils.ts";
+import { assertFileUnchanged, hashContent, type ReadRegistry } from "./read-registry.ts";
 import { writeRenderers } from "./renderers/write.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 
@@ -28,9 +29,12 @@ export interface WriteOperations {
 	writeFile: (absolutePath: string, content: string) => Promise<void>;
 	/** Create directory recursively */
 	mkdir: (dir: string) => Promise<void>;
+	/** Read a file's current contents for the stale-file guard. Default: local filesystem */
+	readFile?: (absolutePath: string) => Promise<Buffer>;
 }
 
 const defaultWriteOperations: WriteOperations = {
+	readFile: (path) => fsReadFile(path),
 	writeFile: (path, content) => fsWriteFile(path, content, "utf-8"),
 	mkdir: (dir) => fsMkdir(dir, { recursive: true }).then(() => {}),
 };
@@ -38,6 +42,12 @@ const defaultWriteOperations: WriteOperations = {
 export interface WriteToolOptions {
 	/** Custom operations for file writing. Default: local filesystem */
 	operations?: WriteOperations;
+	/** Shared session registry; writes refuse files that changed since the session last read them. */
+	readRegistry?: ReadRegistry;
+}
+
+function isMissingFileError(error: unknown): boolean {
+	return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
 export function createWriteToolDefinition(
@@ -45,6 +55,8 @@ export function createWriteToolDefinition(
 	options?: WriteToolOptions,
 ): ToolDefinition<typeof writeSchema, undefined> {
 	const ops = options?.operations ?? defaultWriteOperations;
+	const readRegistry = options?.readRegistry;
+	const readFile = ops.readFile ?? fsReadFile;
 	return {
 		name: "write",
 		label: "write",
@@ -77,8 +89,21 @@ export function createWriteToolDefinition(
 				await ops.mkdir(dir);
 				throwIfAborted();
 
+				// Refuse to overwrite a file that changed on disk since the session last read it.
+				let currentContent: Buffer | undefined;
+				if (readRegistry?.getHash(absolutePath) !== undefined) {
+					try {
+						currentContent = await readFile(absolutePath);
+					} catch (error: unknown) {
+						if (!isMissingFileError(error)) throw error;
+					}
+					throwIfAborted();
+					assertFileUnchanged(readRegistry, absolutePath, path, currentContent);
+				}
+
 				// Write the file contents.
 				await ops.writeFile(absolutePath, content);
+				readRegistry?.setHash(absolutePath, hashContent(content));
 				throwIfAborted();
 
 				return {

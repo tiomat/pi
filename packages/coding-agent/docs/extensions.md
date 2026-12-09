@@ -2433,6 +2433,8 @@ pi.registerTool({
 
 `ReadOperations.createReadStream` is optional. When it returns the file as an async iterable of chunks (a Node `Readable` works), `read` keeps only the lines it shows in memory, so large files can be read with `offset`/`limit`; without it, `read` loads the whole file through `readFile`.
 
+`read`, `edit` and `write` assembled by `createCodingTools()` (and by a session's built-in tools) share one `ReadRegistry`: `edit` and `write` refuse a file that changed on disk since the session last read it, until it is read again. Standalone factory calls share the guard only when they are passed the same `ReadRegistry` through their `readRegistry` option.
+
 The `create*ToolDefinition()` factories, such as `createReadToolDefinition()`, return complete tool definitions, including the built-in prompt snippet and guidelines, for the same purpose. Rendering does not need copying: a tool registered under a built-in name inherits the built-in renderer for each slot it leaves out (see [Overriding Built-in Tools](#overriding-built-in-tools)).
 
 **Operations interfaces:** `ReadOperations`, `WriteOperations`, `EditOperations`, `BashOperations`, `PowerShellOperations`, `LsOperations`, `GrepOperations`, `FindOperations`

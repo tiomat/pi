@@ -12,6 +12,7 @@ import {
 } from "./edit-diff.ts";
 import { withFileMutationQueue } from "./file-mutation-queue.ts";
 import { resolveToCwd } from "./path-utils.ts";
+import { assertFileUnchanged, hashContent, type ReadRegistry } from "./read-registry.ts";
 import { type EditRenderState, editRenderers } from "./renderers/edit.ts";
 import { type TypeBoxAgentTool, wrapToolDefinition } from "./tool-definition-wrapper.ts";
 
@@ -93,6 +94,8 @@ const defaultEditOperations: EditOperations = {
 export interface EditToolOptions {
 	/** Custom operations for file editing. Default: local filesystem */
 	operations?: EditOperations;
+	/** Shared session registry; edits refuse files that changed since the session last read them. */
+	readRegistry?: ReadRegistry;
 }
 
 function prepareEditArguments(input: unknown): EditToolInput {
@@ -140,6 +143,7 @@ export function createEditToolDefinition(
 	options?: EditToolOptions,
 ): ToolDefinition<typeof editSchema, EditToolDetails | undefined, EditRenderState> {
 	const ops = options?.operations ?? defaultEditOperations;
+	const readRegistry = options?.readRegistry;
 	return {
 		name: "edit",
 		label: "edit",
@@ -182,6 +186,9 @@ export function createEditToolDefinition(
 				const rawContent = buffer.toString("utf-8");
 				throwIfAborted();
 
+				// Refuse to edit a file that changed on disk since the session last read it.
+				assertFileUnchanged(readRegistry, absolutePath, path, buffer);
+
 				// Strip BOM before matching. The model will not include an invisible BOM in oldText.
 				const { bom, text: content } = splitBom(rawContent);
 				const normalizedContent = normalizeToLF(content);
@@ -199,6 +206,7 @@ export function createEditToolDefinition(
 				const finalContent =
 					bom + (content === normalizedContent ? newContent : applyReplacementsToOriginal(content, replacements));
 				await ops.writeFile(absolutePath, finalContent);
+				readRegistry?.setHash(absolutePath, hashContent(finalContent));
 				throwIfAborted();
 
 				return {

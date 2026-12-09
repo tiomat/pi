@@ -382,6 +382,7 @@ export {
 	type PowerShellToolInput,
 	type PowerShellToolOptions,
 	type ReadOperations,
+	ReadRegistry,
 	type ReadToolDetails,
 	type ReadToolInput,
 	type ReadToolOptions,

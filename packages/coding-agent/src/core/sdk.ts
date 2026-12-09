@@ -37,6 +37,7 @@ import {
 	createReadOnlyTools,
 	createReadTool,
 	createWriteTool,
+	ReadRegistry,
 	withFileMutationQueue,
 } from "./tools/index.ts";
 import { getBranchSelection } from "./virtual-models.ts";
@@ -146,6 +147,7 @@ export {
 	createFindTool,
 	createLsTool,
 	createPowerShellTool,
+	ReadRegistry,
 };
 
 // Helper Functions

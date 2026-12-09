@@ -4,6 +4,7 @@
 
 ### Added
 
+- `edit` and `write` refuse to change a file whose content differs from what the session last read, telling the model to re-read it; a path the session never read keeps working as before
 - `PI_LOG_REQUESTS` appends every provider request payload to a per-session JSONL log (`<agent dir>/requests/<session-id>.jsonl` by default, or the directory it names), so the exact prompt, tools and messages sent to a provider can be inspected. See [environment-variables.md](docs/environment-variables.md)
 - `pi sessions list|stats` lists stored sessions and reports a session file's tokens, cost, tool calls and compactions without starting one, with `--json` output. See [cli.md](docs/cli.md#sessions)
 - `/prompt [section]` shows the current system prompt, or one named section, with the active tools; `/context` breaks the model context down by source: prompt sections, tool declarations, messages and tool results; `--print-system-prompt` prints the resolved prompt for an invocation and exits
