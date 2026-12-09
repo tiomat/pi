@@ -44,10 +44,10 @@ npx vitest run --config vitest.evals.config.ts --project host \
 
 `evals/inspection.eval.ts` is deterministic and needs no provider credentials. It runs the CLI from source with an isolated home and workspace, checks `--print-system-prompt` against a fixture `AGENTS.md`, and runs `pi sessions list --json` and `pi sessions stats --json` against `evals/fixtures/inspection/session.jsonl`. `/prompt` and `/context` are interactive-only; a non-interactive eval cannot drive the TUI, so the suite covers the reachable inspection surface: `--print-system-prompt` for the prompt sections and addendum, and `pi sessions` for stored sessions.
 
-On this machine the model-driven suites have no eval model: `PI_PROVIDER`/`PI_MODEL`
-must name a model registered with the eval runtime, and a custom pi provider such as
-`localcorp-test/...` is not in that catalog (`Eval model not found`). The deterministic
-inspection suite is the runnable boundary until a registered model is configured.
+On this machine the model-driven suites run with a model from the runtime store, e.g.
+`PI_PROVIDER=opencode-go PI_MODEL=deepseek-v4.1-flash npm run eval:host -w packages/evals`
+(3 files, 8 tests). `localcorp-test/...` is not resolvable by the eval runtime
+(`Eval model not found`). The deterministic inspection suite needs no model at all.
 
 Documentation audit:
 
