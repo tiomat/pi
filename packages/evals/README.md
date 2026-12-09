@@ -7,7 +7,7 @@ Behavioral evals for Pi's coding agent, built with `vitest-evals`.
 Eval definitions are flat under `evals/`:
 
 - `*.docs.eval.ts` is a documentation-lift eval. `eval:docs` runs each case in isolated `without_docs` and `with_docs` containers and reports lift.
-- Other `*.eval.ts` files are host evals. `eval:host` runs the smoke suite; `eval:audit` runs the documentation audit. They are ordinary vitest-evals suites, not paired comparisons.
+- Other `*.eval.ts` files are host evals. `eval:host` runs the host suites; `eval:audit` runs the documentation audit. They are ordinary vitest-evals suites, not paired comparisons.
 
 Runner code lives in `src/`:
 
@@ -21,7 +21,7 @@ Eval suites and their fixtures live under `evals/`. Image build files live in `d
 
 ## Run evals
 
-The host smoke eval, on-demand documentation audit, and documentation-lift evals need `PI_PROVIDER` and `PI_MODEL`.
+The model-driven host smoke eval, on-demand documentation audit, and documentation-lift evals need `PI_PROVIDER` and `PI_MODEL`.
 
 ```bash
 PI_PROVIDER=openai-codex PI_MODEL=gpt-5.6-sol npm run eval -w packages/evals
@@ -34,6 +34,15 @@ Host smoke only:
 ```bash
 PI_PROVIDER=openai-codex PI_MODEL=gpt-5.6-sol npm run eval:host -w packages/evals
 ```
+
+Inspection suite only:
+
+```bash
+npx vitest run --config vitest.evals.config.ts --project host \
+  evals/inspection.eval.ts
+```
+
+`evals/inspection.eval.ts` is deterministic and needs no provider credentials. It runs the CLI from source with an isolated home and workspace, checks `--print-system-prompt` against a fixture `AGENTS.md`, and runs `pi sessions list --json` and `pi sessions stats --json` against `evals/fixtures/inspection/session.jsonl`. `/prompt` and `/context` are interactive-only; a non-interactive eval cannot drive the TUI, so the suite covers the reachable inspection surface: `--print-system-prompt` for the prompt sections and addendum, and `pi sessions` for stored sessions.
 
 Documentation audit:
 
