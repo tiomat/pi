@@ -85,6 +85,7 @@ import {
 } from "../../core/cache-stats.ts";
 import { formatCacheWarmingStatus, formatCacheWarmingUsage } from "../../core/cache-warmer.ts";
 import { summarizeContext } from "../../core/context-breakdown.ts";
+import { listDropCandidates, selectDropCandidate } from "../../core/context-drop.ts";
 import { type CrashRecord, findExtensionStackMatches, recordCrash, takeUnnotifiedCrash } from "../../core/crash-log.ts";
 import { DEFAULT_THINKING_LEVEL, THINKING_LEVEL_OPTIONS } from "../../core/defaults.ts";
 import type {
@@ -3503,6 +3504,12 @@ export class InteractiveMode {
 			}
 			if (text === "/context") {
 				this.handleContextCommand();
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/drop" || text.startsWith("/drop ")) {
+				const argument = text.startsWith("/drop ") ? text.slice("/drop ".length).trim() : "";
+				this.handleDropCommand(argument);
 				this.editor.setText("");
 				return;
 			}
@@ -7204,6 +7211,53 @@ export class InteractiveMode {
 			return text;
 		};
 
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(new ThemedText(render, 1, 0));
+		this.ui.requestRender();
+	}
+
+	private handleDropCommand(argument: string): void {
+		const candidates = listDropCandidates(this.session.messages);
+		if (candidates.length === 0) {
+			this.chatContainer.addChild(new Spacer(1));
+			this.chatContainer.addChild(new ThemedText(() => theme.fg("dim", "No model-visible messages to drop."), 1, 0));
+			this.ui.requestRender();
+			return;
+		}
+
+		if (argument.length === 0) {
+			const render = (): string => {
+				let text = `${theme.bold("Drop a message")}\n\n`;
+				for (const candidate of candidates) {
+					const index = String(candidate.index).padStart(2);
+					const role = theme.fg("accent", candidate.role);
+					const tokens = theme.fg("dim", `${candidate.tokens.toLocaleString()} tokens`);
+					text += `${index}  ${role}  ${tokens}  ${candidate.preview}\n`;
+				}
+				text += `\n${theme.fg("dim", "Run /drop <index> to remove one message from future model context. The raw entry stays in the session file and exports.")}`;
+				return text;
+			};
+			this.chatContainer.addChild(new Spacer(1));
+			this.chatContainer.addChild(new ThemedText(render, 1, 0));
+			this.ui.requestRender();
+			return;
+		}
+
+		const candidate = selectDropCandidate(candidates, argument);
+		if (!candidate) {
+			this.showWarning(`Index must be a number between 1 and ${candidates.length}.`);
+			return;
+		}
+		if (!this.session.omitMessageFromContext(candidate.message)) {
+			this.showWarning(`Message ${candidate.index} (${candidate.role}) cannot be dropped.`);
+			return;
+		}
+
+		const render = (): string => {
+			const role = theme.fg("accent", candidate.role);
+			const tokens = theme.fg("dim", `${candidate.tokens.toLocaleString()} tokens`);
+			return `${theme.bold("Dropped")} ${candidate.index} ${role} ${tokens}  ${candidate.preview}\n${theme.fg("dim", "Removed from future model context; the raw entry stays in the session file and exports.")}`;
+		};
 		this.chatContainer.addChild(new Spacer(1));
 		this.chatContainer.addChild(new ThemedText(render, 1, 0));
 		this.ui.requestRender();

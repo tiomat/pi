@@ -26,6 +26,7 @@ Extensions, prompt templates, and skills can add commands. The command menu in P
 | `/session` | Show current session information and statistics |
 | `/prompt [section]` | Show the current system prompt, or one named section, with the active tools |
 | `/context` | Show context composition by source: prompt sections, tool declarations, messages and tool results |
+| `/drop [index]` | List recent model-visible messages, or remove one from future model context without deleting it from the session file |
 | `/tree` | Navigate the session tree |
 | `/fork` | Create a new session from an earlier user message |
 | `/clone` | Duplicate the current session at its current position |

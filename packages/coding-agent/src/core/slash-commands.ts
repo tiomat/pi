@@ -31,6 +31,7 @@ export const BUILTIN_SLASH_COMMANDS: ReadonlyArray<BuiltinSlashCommand> = [
 	{ name: "session", description: "Show session info and stats" },
 	{ name: "prompt", description: "Show the current system prompt", argumentHint: "<section>" },
 	{ name: "context", description: "Show context composition by source" },
+	{ name: "drop", description: "Remove a recent message from future model context", argumentHint: "<index>" },
 	{ name: "changelog", description: "Show changelog entries" },
 	{ name: "hotkeys", description: "Show all keyboard shortcuts" },
 	{ name: "fork", description: "Create a new fork from a previous user message" },

@@ -57,6 +57,8 @@ The footer shows current context usage. When the active context approaches the m
 
 Run `/compact` to compact manually. You can add instructions when the summary should preserve a particular topic or decision. Configure automatic compaction and retained history through [Settings](settings.md#compaction).
 
+Run `/drop` to list the last 20 model-visible messages with their estimated tokens and a one-line preview, then `/drop <index>` to persistently omit one message from future model context. The message stays in the session file and in exports; a `context_edit` entry only changes what the model sees. System messages are not listed and cannot be dropped.
+
 Compaction can fail if the provider is unavailable or cannot accept the summarization request. Correct the provider problem and run `/compact` again. Disabling automatic compaction does not disable the manual command.
 
 See [Compaction Reference](compaction.md) for thresholds, retained boundaries, branch-summary behavior, and extension hooks.

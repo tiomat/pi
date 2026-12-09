@@ -1567,6 +1567,40 @@ export class AgentSession {
 		this._refreshFinalizedContext();
 	}
 
+	/**
+	 * Persistently omit one model-visible message from future model context. The entry stays in
+	 * raw history and exports; only the projection drops it. Returns whether a new edit was written.
+	 */
+	omitMessageFromContext(message: AgentMessage): boolean {
+		const targetId = this._findPersistedMessageEntryId(message);
+		if (!targetId) return false;
+		const target = this.sessionManager.getEntry(targetId);
+		if (!target) return false;
+		const editable =
+			target.type === "custom_message" ||
+			(target.type === "message" &&
+				(target.message.role === "user" ||
+					target.message.role === "assistant" ||
+					target.message.role === "toolResult"));
+		if (!editable) return false;
+
+		// The latest context edit wins in the projection: skip when it already omits the entry.
+		const branch = this.sessionManager.getBranch();
+		for (let i = branch.length - 1; i >= 0; i--) {
+			const branchEntry = branch[i];
+			if (branchEntry?.type === "context_edit" && branchEntry.targetId === targetId) {
+				if (branchEntry.replacement === null) return false;
+				break;
+			}
+		}
+
+		const editId = this.sessionManager.appendContextEdit(targetId, null);
+		const entry = this.sessionManager.getEntry(editId);
+		if (entry) this._emit({ type: "entry_appended", entry });
+		this._refreshFinalizedContext();
+		return true;
+	}
+
 	/** Full agent state */
 	get state(): AgentState {
 		return this.agent.state;
