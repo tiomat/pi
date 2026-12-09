@@ -16,6 +16,7 @@ pi auth login <provider> [--api-key] [--no-browser]
 pi auth logout <provider>
 pi auth <check|print-api-key|print-bearer-token> [options]
 pi mcp <add|remove|list|login|logout> [options]
+pi sessions <list|stats> [options]
 ```
 
 <a id="modes"></a>
@@ -109,6 +110,20 @@ Constraints:
 - Session IDs must start and end with a letter or number.
 - `--fork` cannot be combined with `--session`, `--continue`, `--resume`, or `--no-session`.
 - `--session-id` cannot be combined with `--session`, `--continue`, or `--resume`. Combine it with `--fork` to choose the new ID.
+
+Inspect stored sessions without starting one:
+
+```sh
+pi sessions list                 # sessions for this directory, newest first
+pi sessions list --all --limit 5  # every project
+pi sessions stats                # latest session here: tokens, cost, tool calls
+pi sessions stats <id|path> --json
+```
+
+`list` accepts `--all`, `--json`, `--limit N`, and `--session-dir DIR`; `stats` accepts
+a session ID or unique ID prefix, a JSONL path, `--json`, and `--session-dir DIR`.
+Statistics cover the whole file, including abandoned branches, the same way session cost
+totals do.
 
 <a id="tool-options"></a>
 
@@ -234,6 +249,8 @@ See [Configuration](configuration.md) for saved configuration, [Security](securi
   Replaces the default system prompt with text or the contents of an existing file.
 - `--append-system-prompt <text|path>`<br>
   Appends text or an existing file to the system prompt and is repeatable.
+- `--print-system-prompt`<br>
+  Prints the resolved system prompt for this invocation and exits, without starting a session or calling a model.
 - `--tui-mode <mode>`<br>
   Uses `fullscreen` (default) or `regular` terminal mode.
 - `--verbose`<br>

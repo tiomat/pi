@@ -14,6 +14,7 @@ import { createToolNameMatcher } from "./mcp-servers.ts";
 import { convertToLlm } from "./messages.ts";
 import { findInitialModel } from "./model-resolver.ts";
 import { ModelRuntime } from "./model-runtime.ts";
+import { appendRequestLog, requestLogDir, requestLogFile } from "./request-log.ts";
 import type { ResourceLoader } from "./resource-loader.ts";
 import { DefaultResourceLoader } from "./resource-loader.ts";
 import { getDefaultSessionDir, SessionManager } from "./session-manager.ts";
@@ -371,7 +372,18 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 			);
 		};
 	};
+	const requestLogDirectory = requestLogDir(process.env, getAgentDir());
+	const requestLog = requestLogDirectory
+		? requestLogFile(requestLogDirectory, sessionManager.getSessionId())
+		: undefined;
 	const transformProviderPayload = async (payload: unknown) => {
+		if (requestLog) {
+			appendRequestLog(requestLog, {
+				timestamp: new Date().toISOString(),
+				sessionId: sessionManager.getSessionId(),
+				payload,
+			});
+		}
 		const runner = extensionRunnerRef.current;
 		if (!runner?.hasHandlers("before_provider_request")) return payload;
 		return runner.emitBeforeProviderRequest(payload);

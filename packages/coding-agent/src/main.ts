@@ -36,6 +36,7 @@ import { buildInitialMessage } from "./cli/initial-message.ts";
 import { listModels } from "./cli/list-models.ts";
 import { createProjectTrustContext } from "./cli/project-trust.ts";
 import { selectSession } from "./cli/session-picker.ts";
+import { runSessionsCommand } from "./cli/sessions-command.ts";
 import { shouldRunFirstTimeSetup, showFirstTimeSetup, showStartupSelector } from "./cli/startup-ui.ts";
 import { APP_NAME, ENV_SESSION_DIR, expandTildePath, getAgentDir, getPackageDir, VERSION } from "./config.ts";
 import { type CreateAgentSessionRuntimeFactory, createAgentSessionRuntime } from "./core/agent-session-runtime.ts";
@@ -125,6 +126,7 @@ function toPrintOutputMode(appMode: AppMode): Exclude<Mode, "rpc"> {
 }
 
 function isPlainRuntimeMetadataCommand(parsed: Args): boolean {
+	if (parsed.printSystemPrompt === true) return true;
 	return !parsed.print && parsed.mode === undefined && (parsed.help === true || parsed.listModels !== undefined);
 }
 
@@ -675,6 +677,11 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 		return;
 	}
 
+	if (args[0] === "sessions") {
+		process.exitCode = await runSessionsCommand(args.slice(1), { cwd });
+		return;
+	}
+
 	const parsed = parseArgs(args);
 	if (parsed.diagnostics.length > 0) {
 		for (const d of parsed.diagnostics) {
@@ -983,6 +990,13 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 		writeDiagnosticsToStderr(startupDiagnostics);
 		const searchPattern = typeof parsed.listModels === "string" ? parsed.listModels : undefined;
 		await listModels(modelRuntime, searchPattern, AbortSignal.timeout(15_000));
+		process.exit(0);
+	}
+
+	if (parsed.printSystemPrompt) {
+		writeDiagnosticsToStderr(startupDiagnostics);
+		const prompt = session.systemPrompt;
+		process.stdout.write(prompt.endsWith("\n") ? prompt : `${prompt}\n`);
 		process.exit(0);
 	}
 

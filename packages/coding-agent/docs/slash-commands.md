@@ -24,6 +24,8 @@ Extensions, prompt templates, and skills can add commands. The command menu in P
 | `/resume` | Resume another session |
 | `/name [name]` | Set the session display name, or show the current name when omitted |
 | `/session` | Show current session information and statistics |
+| `/prompt [section]` | Show the current system prompt, or one named section, with the active tools |
+| `/context` | Show context composition by source: prompt sections, tool declarations, messages and tool results |
 | `/tree` | Navigate the session tree |
 | `/fork` | Create a new session from an earlier user message |
 | `/clone` | Duplicate the current session at its current position |

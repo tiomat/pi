@@ -84,6 +84,7 @@ import {
 	detectCacheMiss,
 } from "../../core/cache-stats.ts";
 import { formatCacheWarmingStatus, formatCacheWarmingUsage } from "../../core/cache-warmer.ts";
+import { summarizeContext } from "../../core/context-breakdown.ts";
 import { type CrashRecord, findExtensionStackMatches, recordCrash, takeUnnotifiedCrash } from "../../core/crash-log.ts";
 import { DEFAULT_THINKING_LEVEL, THINKING_LEVEL_OPTIONS } from "../../core/defaults.ts";
 import type {
@@ -3491,6 +3492,17 @@ export class InteractiveMode {
 			}
 			if (text === "/session") {
 				this.handleSessionCommand();
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/prompt" || text.startsWith("/prompt ")) {
+				const section = text.startsWith("/prompt ") ? text.slice("/prompt ".length).trim() : undefined;
+				this.handlePromptCommand(section);
+				this.editor.setText("");
+				return;
+			}
+			if (text === "/context") {
+				this.handleContextCommand();
 				this.editor.setText("");
 				return;
 			}
@@ -7107,6 +7119,93 @@ export class InteractiveMode {
 
 		this.chatContainer.addChild(new Spacer(1));
 		this.chatContainer.addChild(new ThemedText(renderInfo, 1, 0));
+		this.ui.requestRender();
+	}
+
+	private handlePromptCommand(sectionName?: string): void {
+		const prompt = this.session.systemPrompt;
+		const sections = [...prompt.matchAll(/^<([a-z][a-z0-9_-]*)>$/gm)]
+			.map((match) => match[1])
+			.filter((name): name is string => !!name);
+		let text = prompt;
+		let title = "System Prompt";
+		if (sectionName) {
+			if (
+				!/^[a-z][a-z0-9_-]*$/.test(sectionName) ||
+				(sectionName !== "preamble" && !sections.includes(sectionName))
+			) {
+				this.showWarning(`Unknown prompt section: ${sectionName}`);
+				return;
+			}
+			title = `System Prompt: ${sectionName}`;
+			if (sectionName === "preamble") {
+				const firstTag = prompt.search(/^<[a-z][a-z0-9_-]*>$/m);
+				text = (firstTag < 0 ? prompt : prompt.slice(0, firstTag)).trimEnd();
+			} else {
+				text = prompt.match(new RegExp(`<${sectionName}>\\n([\\s\\S]*?)\\n</${sectionName}>`))?.[1] ?? "";
+			}
+		}
+		const toolNames = this.session.getActiveToolNames();
+		const meta = [
+			sections.length > 0 ? `Sections: preamble, ${sections.join(", ")}` : "Sections: preamble",
+			toolNames.length > 0 ? `Tools: ${toolNames.join(", ")}` : "Tools: none",
+		].join("\n");
+		const longestFence = Math.max(0, ...[...text.matchAll(/`+/g)].map((run) => run[0]?.length ?? 0));
+		const fence = "`".repeat(Math.max(3, longestFence + 1));
+
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(new ThemedText(() => theme.bold(theme.fg("accent", title)), 1, 0));
+		this.chatContainer.addChild(new ThemedText(() => theme.fg("dim", meta), 1, 0));
+		this.chatContainer.addChild(
+			new Markdown(`${fence}\n${text}\n${fence}`, 1, 1, this.getMarkdownThemeWithSettings()),
+		);
+		this.ui.requestRender();
+	}
+
+	private handleContextCommand(): void {
+		const usage = this.session.getContextUsage();
+		const breakdown = summarizeContext({ messages: this.session.messages, systemPrompt: this.session.systemPrompt });
+
+		const render = (): string => {
+			const row = (label: string, tokens: number, indent = 0): string =>
+				`${" ".repeat(indent)}${theme.fg("dim", label)} ${tokens.toLocaleString()}\n`;
+			let text = `${theme.bold("Context")}\n\n`;
+			if (usage && usage.tokens !== null) {
+				const percent = usage.percent === null ? "?" : `${usage.percent.toFixed(1)}%`;
+				text += `${theme.fg("dim", "Used:")} ${usage.tokens.toLocaleString()} / ${usage.contextWindow.toLocaleString()} (${percent})\n`;
+				text += `${theme.fg("dim", "Free:")} ${Math.max(0, usage.contextWindow - usage.tokens).toLocaleString()}\n`;
+			} else {
+				text += `${theme.fg("dim", "Used:")} unknown until the next model response\n`;
+			}
+
+			text += `\n${theme.bold("System prompt")} ${breakdown.system.total.toLocaleString()}\n`;
+			for (const section of breakdown.system.sections) text += row(section.name, section.tokens, 2);
+
+			if (breakdown.tools.length > 0) {
+				const toolsTotal = breakdown.tools.reduce((sum, tool) => sum + tool.tokens, 0);
+				text += `\n${theme.bold("Tool declarations")} ${toolsTotal.toLocaleString()}\n`;
+				for (const tool of breakdown.tools) text += row(tool.name, tool.tokens, 2);
+			}
+
+			text += `\n${theme.bold("Conversation")} ${breakdown.conversationTotal.toLocaleString()}\n`;
+			for (const group of breakdown.messages) text += row(group.name, group.tokens, 2);
+
+			if (breakdown.toolResults.length > 0) {
+				text += `\n${theme.bold("Tool results by tool")}\n`;
+				for (const group of breakdown.toolResults) text += row(group.name, group.tokens, 2);
+			}
+
+			if (breakdown.largest.length > 0) {
+				text += `\n${theme.bold("Largest messages")}\n`;
+				for (const entry of breakdown.largest) {
+					text += `${entry.tokens.toLocaleString().padStart(7)}  ${entry.name}\n`;
+				}
+			}
+			return text;
+		};
+
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(new ThemedText(render, 1, 0));
 		this.ui.requestRender();
 	}
 

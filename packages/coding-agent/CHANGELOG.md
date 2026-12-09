@@ -4,6 +4,9 @@
 
 ### Added
 
+- `PI_LOG_REQUESTS` appends every provider request payload to a per-session JSONL log (`<agent dir>/requests/<session-id>.jsonl` by default, or the directory it names), so the exact prompt, tools and messages sent to a provider can be inspected. See [environment-variables.md](docs/environment-variables.md)
+- `pi sessions list|stats` lists stored sessions and reports a session file's tokens, cost, tool calls and compactions without starting one, with `--json` output. See [cli.md](docs/cli.md#sessions)
+- `/prompt [section]` shows the current system prompt, or one named section, with the active tools; `/context` breaks the model context down by source: prompt sections, tool declarations, messages and tool results; `--print-system-prompt` prints the resolved prompt for an invocation and exits
 - `pi.getAllTools()` reports each tool's `outputSchema`
 - Codemode scripts can call `api(...)`: a namespace's signatures (an index of its tools when large), tools by name in any spelling (`github`, `mcp__github__get_me`, `github.get_me`), or a search (`{ query, namespace? }`), as compact TypeScript
 - `models.json` `compat.supportsTemperature` accepts `"effort-none"`, which sends `temperature` only when the request's reasoning effort is `none` on `openai-completions`, `openai-responses`, and `azure-openai-responses`, and means `false` on other APIs. See [models-configuration.md](docs/models-configuration.md)

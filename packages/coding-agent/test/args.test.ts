@@ -115,6 +115,11 @@ describe("parseArgs", () => {
 			expect(result.appendSystemPrompt).toEqual(["Context A", "Context B"]);
 		});
 
+		test("parses --print-system-prompt", () => {
+			const result = parseArgs(["--print-system-prompt"]);
+			expect(result.printSystemPrompt).toBe(true);
+		});
+
 		test("parses --session", () => {
 			const result = parseArgs(["--session", "/path/to/session.jsonl"]);
 			expect(result.session).toBe("/path/to/session.jsonl");
