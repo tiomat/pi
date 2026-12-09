@@ -6,6 +6,10 @@ function nonNegativeSafeInteger(options: { default?: number; description?: strin
 	return Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER, ...options });
 }
 
+function positiveSafeInteger(options: TSchemaOptions = {}) {
+	return Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER, ...options });
+}
+
 function timeoutSetting(options?: TSchemaOptions) {
 	return Type.Union([Type.Number({ minimum: 0 }), Type.Literal("disabled")], options);
 }
@@ -246,6 +250,43 @@ const SkillsInputSchema = Type.Union(
 	{ description: "Local skill file paths or directories." },
 );
 
+function toolOutputLimits() {
+	return Type.Object({
+		maxLines: Type.Optional(positiveSafeInteger({ description: "Maximum number of lines of tool output." })),
+		maxBytes: Type.Optional(positiveSafeInteger({ description: "Maximum number of bytes of tool output." })),
+	});
+}
+
+const ToolOutputLimitsSchema = toolOutputLimits();
+
+function toolOutputTools() {
+	return Type.Object(
+		{
+			read: Type.Optional(toolOutputLimits()),
+			bash: Type.Optional(toolOutputLimits()),
+			powershell: Type.Optional(toolOutputLimits()),
+			edit: Type.Optional(toolOutputLimits()),
+			write: Type.Optional(toolOutputLimits()),
+			grep: Type.Optional(toolOutputLimits()),
+			find: Type.Optional(toolOutputLimits()),
+			ls: Type.Optional(toolOutputLimits()),
+		},
+		{ description: "Per-tool limits. Each value overrides the top-level toolOutput value." },
+	);
+}
+
+const ToolOutputSettingsSchema = Type.Object(
+	{
+		maxLines: Type.Optional(positiveSafeInteger({ description: "Default maximum number of lines of tool output." })),
+		maxBytes: Type.Optional(positiveSafeInteger({ description: "Default maximum number of bytes of tool output." })),
+		tools: Type.Optional(toolOutputTools()),
+	},
+	{
+		description:
+			"Limits for the output that the read, bash, powershell, grep, find, and ls tools return. Per-tool values override these defaults, which override the built-in limits.",
+	},
+);
+
 export const SettingsSchema = Type.Object(
 	{
 		$schema: Type.Optional(Type.String({ description: "JSON Schema reference." })),
@@ -379,6 +420,7 @@ export const SettingsSchema = Type.Object(
 					"Initial tool selection. Plain names replace the inherited selection; +name and -name entries add or remove tools.",
 			}),
 		),
+		toolOutput: Type.Optional(ToolOutputSettingsSchema),
 		doubleEscapeAction: Type.Optional(
 			Type.Union([Type.Literal("fork"), Type.Literal("tree"), Type.Literal("none")], {
 				description: "Action for double-escape with an empty editor.",
@@ -512,6 +554,9 @@ export interface ProviderRetrySettings extends Static<typeof ProviderRetrySettin
 export interface RetrySettings extends Omit<Static<typeof RetrySettingsSchema>, "maxDelayMs"> {}
 export interface TerminalSettings extends Static<typeof TerminalSettingsSchema> {}
 export interface ImageSettings extends Static<typeof ImageSettingsSchema> {}
+export interface ToolOutputLimits extends Static<typeof ToolOutputLimitsSchema> {}
+export interface ToolOutputSettings extends Static<typeof ToolOutputSettingsSchema> {}
+export type ToolOutputToolName = keyof NonNullable<ToolOutputSettings["tools"]>;
 export interface ThinkingBudgetsSettings extends Static<typeof ThinkingBudgetsSettingsSchema> {}
 export type MermaidRenderingMode = NonNullable<Static<typeof MarkdownSettingsSchema>["mermaid"]>;
 export interface MarkdownSettings extends Static<typeof MarkdownSettingsSchema> {}

@@ -22,10 +22,12 @@ import type {
 	SessionShareDestination,
 	Settings,
 	ThinkingBudgetsSettings,
+	ToolOutputToolName,
 	TransportSetting,
 	TuiMode,
 	WarningSettings,
 } from "./settings-schema.ts";
+import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "./tools/truncate.ts";
 
 export type {
 	BranchSummarySettings,
@@ -48,6 +50,9 @@ export type {
 	Settings,
 	TerminalSettings,
 	ThinkingBudgetsSettings,
+	ToolOutputLimits,
+	ToolOutputSettings,
+	ToolOutputToolName,
 	TransportSetting,
 	TuiMode,
 	WarningSettings,
@@ -1373,6 +1378,41 @@ export class SettingsManager {
 		const tools = this.settings.defaultTools;
 		if (tools === undefined) return undefined;
 		return resolveDefaultTools(Array.isArray(tools) ? tools.filter((tool) => typeof tool === "string") : []);
+	}
+
+	/** Resolve output limits for one tool: per-tool value, then global value, then built-in default. */
+	getToolOutputLimits(toolName: ToolOutputToolName): { maxLines: number; maxBytes: number } {
+		// Settings files are not schema-validated on load; malformed values are reported here.
+		const toolOutput = this.settings.toolOutput;
+		if (toolOutput !== undefined && !isMergeableObject(toolOutput)) {
+			throw new Error(`Invalid toolOutput setting: ${String(toolOutput)}. Expected an object.`);
+		}
+		const globalMaxLines = this.parseToolOutputLimit(toolOutput?.maxLines, "toolOutput.maxLines");
+		const globalMaxBytes = this.parseToolOutputLimit(toolOutput?.maxBytes, "toolOutput.maxBytes");
+
+		const tools = toolOutput?.tools;
+		if (tools !== undefined && !isMergeableObject(tools)) {
+			throw new Error(`Invalid toolOutput.tools setting: ${String(tools)}. Expected an object.`);
+		}
+		const entry = tools?.[toolName];
+		if (entry !== undefined && !isMergeableObject(entry)) {
+			throw new Error(`Invalid toolOutput.tools.${toolName} setting: ${String(entry)}. Expected an object.`);
+		}
+		const toolMaxLines = this.parseToolOutputLimit(entry?.maxLines, `toolOutput.tools.${toolName}.maxLines`);
+		const toolMaxBytes = this.parseToolOutputLimit(entry?.maxBytes, `toolOutput.tools.${toolName}.maxBytes`);
+
+		return {
+			maxLines: toolMaxLines ?? globalMaxLines ?? DEFAULT_MAX_LINES,
+			maxBytes: toolMaxBytes ?? globalMaxBytes ?? DEFAULT_MAX_BYTES,
+		};
+	}
+
+	private parseToolOutputLimit(value: unknown, settingName: string): number | undefined {
+		if (value === undefined) return undefined;
+		if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) {
+			throw new Error(`Invalid ${settingName} setting: ${String(value)}. Expected a positive safe integer.`);
+		}
+		return value;
 	}
 
 	setEnabledModels(patterns: string[] | undefined): void {

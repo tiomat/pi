@@ -505,6 +505,166 @@
       },
       "description": "Initial tool selection. Plain names replace the inherited selection; +name and -name entries add or remove tools."
     },
+    "toolOutput": {
+      "type": "object",
+      "properties": {
+        "maxLines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Default maximum number of lines of tool output."
+        },
+        "maxBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Default maximum number of bytes of tool output."
+        },
+        "tools": {
+          "type": "object",
+          "properties": {
+            "read": {
+              "type": "object",
+              "properties": {
+                "maxLines": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "Maximum number of lines of tool output."
+                },
+                "maxBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "Maximum number of bytes of tool output."
+                }
+              }
+            },
+            "bash": {
+              "type": "object",
+              "properties": {
+                "maxLines": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "Maximum number of lines of tool output."
+                },
+                "maxBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "Maximum number of bytes of tool output."
+                }
+              }
+            },
+            "powershell": {
+              "type": "object",
+              "properties": {
+                "maxLines": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "Maximum number of lines of tool output."
+                },
+                "maxBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "Maximum number of bytes of tool output."
+                }
+              }
+            },
+            "edit": {
+              "type": "object",
+              "properties": {
+                "maxLines": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "Maximum number of lines of tool output."
+                },
+                "maxBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "Maximum number of bytes of tool output."
+                }
+              }
+            },
+            "write": {
+              "type": "object",
+              "properties": {
+                "maxLines": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "Maximum number of lines of tool output."
+                },
+                "maxBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "Maximum number of bytes of tool output."
+                }
+              }
+            },
+            "grep": {
+              "type": "object",
+              "properties": {
+                "maxLines": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "Maximum number of lines of tool output."
+                },
+                "maxBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "Maximum number of bytes of tool output."
+                }
+              }
+            },
+            "find": {
+              "type": "object",
+              "properties": {
+                "maxLines": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "Maximum number of lines of tool output."
+                },
+                "maxBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "Maximum number of bytes of tool output."
+                }
+              }
+            },
+            "ls": {
+              "type": "object",
+              "properties": {
+                "maxLines": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "Maximum number of lines of tool output."
+                },
+                "maxBytes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991,
+                  "description": "Maximum number of bytes of tool output."
+                }
+              }
+            }
+          },
+          "description": "Per-tool limits. Each value overrides the top-level toolOutput value."
+        }
+      },
+      "description": "Limits for the output that the read, bash, powershell, grep, find, and ls tools return. Per-tool values override these defaults, which override the built-in limits."
+    },
     "doubleEscapeAction": {
       "anyOf": [
         {

@@ -137,6 +137,7 @@ import {
 	type CacheWarmingMode,
 	DEFAULT_TOOL_NAMES,
 	type SettingsManager,
+	type ToolOutputToolName,
 } from "./settings-manager.ts";
 import type { SlashCommandInfo } from "./slash-commands.ts";
 import { BUILTIN_PATH_PREFIX, createSyntheticSourceInfo, isSyntheticPath, type SourceInfo } from "./source-info.ts";
@@ -3866,6 +3867,7 @@ export class AgentSession {
 		const autoResizeImages = this.settingsManager.getImageAutoResize();
 		const shellCommandPrefix = this.settingsManager.getShellCommandPrefix();
 		const shellPath = this.settingsManager.getShellPath();
+		const toolOutputLimits = (toolName: ToolOutputToolName) => this.settingsManager.getToolOutputLimits(toolName);
 		const baseToolDefinitions = this._baseToolsOverride
 			? Object.fromEntries(
 					Object.entries(this._baseToolsOverride).map(([name, tool]) => [
@@ -3875,8 +3877,12 @@ export class AgentSession {
 				)
 			: createAllToolDefinitions(this._cwd, {
 					readRegistry: this._readRegistry,
-					read: { autoResizeImages },
-					bash: { commandPrefix: shellCommandPrefix, shellPath },
+					read: { autoResizeImages, ...toolOutputLimits("read") },
+					bash: { commandPrefix: shellCommandPrefix, shellPath, ...toolOutputLimits("bash") },
+					powershell: { ...toolOutputLimits("powershell") },
+					grep: { maxBytes: toolOutputLimits("grep").maxBytes },
+					find: { maxBytes: toolOutputLimits("find").maxBytes },
+					ls: { maxBytes: toolOutputLimits("ls").maxBytes },
 				});
 
 		this._baseToolDefinitions = new Map(

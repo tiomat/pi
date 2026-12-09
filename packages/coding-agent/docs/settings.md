@@ -45,6 +45,17 @@ See [Choose a Model](models.md) for model selection and thinking controls.
 | `defaultTools` | `string[]` | `read`, `bash`, `edit`, `write` | Tools enabled at startup. Plain names replace the defaults; `+name` adds a tool and `-name` removes one. An empty array disables all built-in tools but not extension or SDK tools. |
 | `codemode.mode` | `"on"` \| `"only"` | `"on"` | How the `codemode` tool presents tools while it is active. `on`: declared tools get a note on calling them from scripts appended to their description, and the `codemode` prompt section lists only tools that are not declared. `only`: the section also lists the active built-in and extension tools with their declarations, and they are hidden from the model, so it reaches them through `codemode`. |
 | `codemode.inlineBudget` | number | `0` | Estimated tokens (characters / 4) the `codemode` prompt section may spend on tool declarations. Tools that do not fit are named, or only their namespace is listed, and scripts look up their APIs with `api()`. |
+| `toolOutput.maxLines` | number | `2000` | Maximum output lines per tool call. |
+| `toolOutput.maxBytes` | number | `51200` | Maximum output bytes per tool call. |
+| `toolOutput.tools.<name>` | object | None | Per-tool `maxLines` or `maxBytes`, overriding the global values. Names: `read`, `bash`, `powershell`, `edit`, `write`, `grep`, `find`, `ls`. |
+
+Tool output limits must be positive safe integers. Each value resolves independently from the per-tool entry, then the global value, then the built-in default. `maxBytes` applies to `read`, `bash`, `powershell`, `grep`, `find`, and `ls`; `maxLines` applies to `read`, `bash`, and `powershell`. `edit` and `write` accept entries but do not truncate their output. For example:
+
+```json
+{
+  "toolOutput": { "maxBytes": 102400, "tools": { "read": { "maxLines": 500 } } }
+}
+```
 
 Available built-in tools are `read`, `bash`, `powershell`, `edit`, `write`, `grep`, `find`, and `ls`. `defaultTools` can also name `codemode` and `tool_search`, which built-in extensions register inactive, and other extension tools registered inactive.
 

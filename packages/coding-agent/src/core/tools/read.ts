@@ -102,6 +102,10 @@ export interface ReadToolOptions {
 	operations?: ReadOperations;
 	/** Shared session registry; edit and write refuse files that changed since this read. */
 	readRegistry?: ReadRegistry;
+	/** Maximum number of lines in the read output. Default: 2000 */
+	maxLines?: number;
+	/** Maximum number of bytes in the read output. Default: 50KB */
+	maxBytes?: number;
 }
 
 /** The image block and its note, or the text for text files and images that could not be processed. */
@@ -131,10 +135,15 @@ function isStreamableRange(offset: number | undefined, limit: number | undefined
 }
 
 /** Select lines from a whole file in memory: for operations without createReadStream and unusual ranges. */
-function selectLinesFromBuffer(buffer: Buffer, startLine: number, limit: number | undefined): SelectedLines {
+function selectLinesFromBuffer(
+	buffer: Buffer,
+	startLine: number,
+	limit: number | undefined,
+	limits: { maxLines: number; maxBytes: number },
+): SelectedLines {
 	const allLines = buffer.toString("utf-8").split("\n");
 	const endLine = limit === undefined ? undefined : Math.min(startLine + limit, allLines.length);
-	const truncation = truncateHead(allLines.slice(startLine, endLine).join("\n"));
+	const truncation = truncateHead(allLines.slice(startLine, endLine).join("\n"), limits);
 	const firstLineBytes = truncation.firstLineExceedsLimit ? Buffer.byteLength(allLines[startLine], "utf-8") : 0;
 	return { totalFileLines: allLines.length, truncation, firstLineBytes };
 }
@@ -147,6 +156,7 @@ async function selectLinesFromStream(
 	chunks: AsyncIterable<Uint8Array>,
 	startLine: number,
 	limit: number | undefined,
+	limits: { maxLines: number; maxBytes: number },
 	signal: AbortSignal | undefined,
 	onChunk?: (chunk: Uint8Array) => void,
 ): Promise<SelectedLines> {
@@ -172,7 +182,7 @@ async function selectLinesFromStream(
 		const piece = text.slice(start, end);
 		// A line over the byte cap is never shown, and a first line over it is only measured: never store
 		// all of a 1 GB line.
-		if (lineBytes <= DEFAULT_MAX_BYTES) pieces.push(piece);
+		if (lineBytes <= limits.maxBytes) pieces.push(piece);
 		lineBytes += Buffer.byteLength(piece, "utf-8");
 	};
 	const finishLine = () => {
@@ -180,7 +190,7 @@ async function selectLinesFromStream(
 			if (selectedLines === 0) firstLineBytes = lineBytes;
 			// Storing continues one line past the caps: truncateHead ignores a trailing empty line, so the
 			// line after the cap must be there for it to decide truncation as for the full text.
-			if (storedLines.length > DEFAULT_MAX_LINES || storedBytes > DEFAULT_MAX_BYTES) storedPastCaps = true;
+			if (storedLines.length > limits.maxLines || storedBytes > limits.maxBytes) storedPastCaps = true;
 			const text = pieces.join("");
 			storedBytes += Buffer.byteLength(text, "utf-8") + (storedLines.length > 0 ? 1 : 0);
 			storedLines.push(text);
@@ -224,7 +234,7 @@ async function selectLinesFromStream(
 	select(decoder.decode());
 	if (line >= startLine && line < endLine) finishLine();
 	const truncation: TruncationResult = {
-		...truncateHead(storedLines.join("\n")),
+		...truncateHead(storedLines.join("\n"), limits),
 		// truncateHead's counts for the joined selected lines, which drop a trailing empty line.
 		totalLines: selectedBytes === 0 ? 0 : selectedLines - (lastLineEmpty ? 1 : 0),
 		totalBytes: selectedBytes,
@@ -240,10 +250,14 @@ export function createReadToolDefinition(
 	const fallbackResizeOptions = options?.resizeOptions;
 	const ops = options?.operations ?? defaultReadOperations;
 	const readRegistry = options?.readRegistry;
+	const limits = {
+		maxLines: options?.maxLines ?? DEFAULT_MAX_LINES,
+		maxBytes: options?.maxBytes ?? DEFAULT_MAX_BYTES,
+	};
 	return {
 		name: "read",
 		label: "read",
-		description: `Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). Images are sent as attachments. For text files, output is truncated to ${DEFAULT_MAX_LINES} lines or ${DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.`,
+		description: `Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). Images are sent as attachments. For text files, output is truncated to ${limits.maxLines} lines or ${limits.maxBytes / 1024}KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.`,
 		promptSnippet: readToolSystemPromptContribution.snippet,
 		promptGuidelines: [...readToolSystemPromptContribution.guidelines],
 		parameters: readSchema,
@@ -313,13 +327,14 @@ export function createReadToolDefinition(
 										ops.createReadStream(absolutePath, { signal }),
 										startLine,
 										limit,
+										limits,
 										signal,
 										hasher ? (chunk) => hasher.update(chunk) : undefined,
 									);
 								} else {
 									const buffer = await ops.readFile(absolutePath);
 									hasher?.update(buffer);
-									selectedLines = selectLinesFromBuffer(buffer, startLine, limit);
+									selectedLines = selectLinesFromBuffer(buffer, startLine, limit, limits);
 								}
 								contentHash = hasher?.digest("hex");
 								const { totalFileLines, truncation, firstLineBytes } = selectedLines;
@@ -335,7 +350,7 @@ export function createReadToolDefinition(
 								if (truncation.firstLineExceedsLimit) {
 									// First line alone exceeds the byte limit. Point the model at a bash fallback.
 									const firstLineSize = formatSize(firstLineBytes);
-									outputText = `[Line ${startLineDisplay} is ${firstLineSize}, exceeds ${formatSize(DEFAULT_MAX_BYTES)} limit. Use bash: sed -n '${startLineDisplay}p' ${path} | head -c ${DEFAULT_MAX_BYTES}]`;
+									outputText = `[Line ${startLineDisplay} is ${firstLineSize}, exceeds ${formatSize(limits.maxBytes)} limit. Use bash: sed -n '${startLineDisplay}p' ${path} | head -c ${limits.maxBytes}]`;
 									details = { truncation };
 								} else if (truncation.truncated) {
 									// Truncation occurred. Build an actionable continuation notice.
@@ -345,7 +360,7 @@ export function createReadToolDefinition(
 									if (truncation.truncatedBy === "lines") {
 										outputText += `\n\n[Showing lines ${startLineDisplay}-${endLineDisplay} of ${totalFileLines}. Use offset=${nextOffset} to continue.]`;
 									} else {
-										outputText += `\n\n[Showing lines ${startLineDisplay}-${endLineDisplay} of ${totalFileLines} (${formatSize(DEFAULT_MAX_BYTES)} limit). Use offset=${nextOffset} to continue.]`;
+										outputText += `\n\n[Showing lines ${startLineDisplay}-${endLineDisplay} of ${totalFileLines} (${formatSize(limits.maxBytes)} limit). Use offset=${nextOffset} to continue.]`;
 									}
 									details = { truncation };
 								} else if (userLimitedLines !== undefined && startLine + userLimitedLines < totalFileLines) {
