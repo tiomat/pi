@@ -348,6 +348,12 @@ export const SettingsSchema = Type.Object(
 		branchSummary: Type.Optional(BranchSummarySettingsSchema),
 		retry: Type.Optional(RetrySettingsSchema),
 		hideThinkingBlock: Type.Optional(Type.Boolean({ default: SETTINGS_DEFAULTS.hideThinkingBlock })),
+		showMessageUsage: Type.Optional(
+			Type.Boolean({
+				description: "Show a dim token and cost line under each assistant message in the transcript.",
+				default: SETTINGS_DEFAULTS.showMessageUsage,
+			}),
+		),
 		externalEditor: Type.Optional(
 			Type.String({ description: "Command for Ctrl+G external editor; takes precedence over VISUAL and EDITOR." }),
 		),

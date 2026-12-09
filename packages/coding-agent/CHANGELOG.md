@@ -4,6 +4,8 @@
 
 ### Added
 
+- Interactive mode shows a dim notice when a mid-session system prompt patch changes sections or tools, such as `System prompt updated: rules, skills; tools +bash -write`, instead of printing the prompt text; the initial system message produces no notice. See [usage.md](docs/usage.md)
+- `showMessageUsage` in `settings.json` adds a dim input, output, cache read/write, and cost line under each assistant message. Off by default. See [settings.md](docs/settings.md)
 - `edit` and `write` refuse to change a file whose content differs from what the session last read, telling the model to re-read it; a path the session never read keeps working as before
 - `PI_LOG_REQUESTS` appends every provider request payload to a per-session JSONL log (`<agent dir>/requests/<session-id>.jsonl` by default, or the directory it names), so the exact prompt, tools and messages sent to a provider can be inspected. See [environment-variables.md](docs/environment-variables.md)
 - `pi sessions list|stats` lists stored sessions and reports a session file's tokens, cost, tool calls and compactions without starting one, with `--json` output. See [cli.md](docs/cli.md#sessions)

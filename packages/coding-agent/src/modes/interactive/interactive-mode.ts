@@ -11,10 +11,12 @@ import type { AgentMessage, ThinkingLevel } from "@earendil-works/pi-agent-core"
 import type { AuthEvent, AuthPrompt } from "@earendil-works/pi-ai";
 import {
 	type AssistantMessage,
+	getCurrentSystemMessage,
 	type ImageContent,
 	isRetryableAssistantError,
 	type Message,
 	type Model,
+	type SystemMessage,
 	type Usage,
 } from "@earendil-works/pi-ai/compat";
 import type {
@@ -114,6 +116,7 @@ import {
 import { CredentialSynchronizationError } from "../../core/model-runtime.ts";
 import { DefaultPackageManager } from "../../core/package-manager.ts";
 import { compareProviders } from "../../core/preferred-providers.ts";
+import { formatPromptChangeNotice, type SystemPromptState } from "../../core/prompt-change-notice.ts";
 import { findMatchingProviders } from "../../core/provider-matching.ts";
 import { RADIUS_PROVIDER_ID } from "../../core/radius.ts";
 import { planRadiusMcpServer } from "../../core/radius-mcp.ts";
@@ -3757,7 +3760,10 @@ export class InteractiveMode {
 				break;
 
 			case "message_start":
-				if (event.message.role === "custom") {
+				if (event.message.role === "system") {
+					this.addSystemPromptChangeNotice(event.message);
+					this.ui.requestRender();
+				} else if (event.message.role === "custom") {
 					this.addMessageToChat(event.message);
 					this.ui.requestRender();
 				} else if (event.message.role === "user") {
@@ -3830,6 +3836,7 @@ export class InteractiveMode {
 						this.streamingMessage.errorMessage = errorMessage;
 					}
 					this.streamingComponent.updateContent(this.streamingMessage, false);
+					this.addMessageUsageLine(this.streamingMessage, this.streamingComponent);
 
 					if (this.streamingMessage.stopReason === "aborted" || this.streamingMessage.stopReason === "error") {
 						if (!errorMessage) {
@@ -4273,6 +4280,7 @@ export class InteractiveMode {
 					options?.timestamp,
 				);
 				this.chatContainer.addChild(assistantComponent);
+				this.addMessageUsageLine(message, assistantComponent);
 				break;
 			}
 			case "toolResult": {
@@ -4283,6 +4291,60 @@ export class InteractiveMode {
 				const _exhaustive: never = message;
 			}
 		}
+	}
+
+	/** Replay the system messages on the branch into the prompt state the next patch applies to. */
+	private getCurrentSystemPromptState(): SystemPromptState {
+		const messages = this.sessionManager
+			.getBranch()
+			.flatMap((entry) => (entry.type === "message" && entry.message.role === "system" ? [entry.message] : []));
+		const current = getCurrentSystemMessage(messages);
+		const sections: Record<string, string> = {};
+		for (const [name, value] of Object.entries(current?.sections ?? {})) {
+			if (value !== null) sections[name] = value;
+		}
+		return {
+			sections,
+			tools: current?.toolsAdded?.map((tool) => tool.name) ?? [],
+		};
+	}
+
+	/** Render a compact notice for a mid-session system prompt patch instead of the prompt text. */
+	private addSystemPromptChangeNotice(message: SystemMessage): void {
+		const previous = this.getCurrentSystemPromptState();
+		const sections: Record<string, string> = { ...previous.sections };
+		for (const [name, value] of Object.entries(message.sections ?? {})) {
+			if (value === null) delete sections[name];
+			else sections[name] = value;
+		}
+		const tools = new Set(previous.tools);
+		for (const tool of message.toolsRemoved ?? []) tools.delete(tool.name);
+		for (const tool of message.toolsAdded ?? []) tools.add(tool.name);
+
+		const notice = formatPromptChangeNotice(previous, { sections, tools: [...tools] });
+		if (!notice) return;
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(new ThemedText(() => theme.fg("dim", notice), this.outputPad, 0));
+	}
+
+	/** Add the per-message usage line when `showMessageUsage` is enabled. */
+	private addMessageUsageLine(message: AssistantMessage, after?: Component): void {
+		if (!this.settingsManager.getShowMessageUsage()) return;
+
+		const parts = [`${formatTokens(message.usage.input)} in`, `${formatTokens(message.usage.output)} out`];
+		if (message.usage.cacheRead > 0) parts.push(`${formatTokens(message.usage.cacheRead)} cache read`);
+		if (message.usage.cacheWrite > 0) parts.push(`${formatTokens(message.usage.cacheWrite)} cache write`);
+		if (message.usage.cost.total > 0) parts.push(`$${message.usage.cost.total.toFixed(4)}`);
+
+		const component = new ThemedText(() => theme.fg("dim", `Usage: ${parts.join(", ")}`), this.outputPad, 0);
+		if (after) {
+			const index = this.chatContainer.children.indexOf(after);
+			if (index >= 0) {
+				this.chatContainer.children.splice(index + 1, 0, component);
+				return;
+			}
+		}
+		this.chatContainer.addChild(component);
 	}
 
 	private renderSessionItems(

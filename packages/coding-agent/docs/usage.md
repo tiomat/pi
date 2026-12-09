@@ -6,7 +6,7 @@ Pi may ask whether you trust the working folder before loading its project resou
 
 <p align="center"><img src="images/interactive-mode.png" alt="Pi interactive mode showing a conversation, editor, and status information" width="750"></p>
 
-The transcript shows your prompts, Pi's responses, tool calls, results, and errors. You write prompts and commands in the editor. The footer shows the current folder, session, model, context usage, and accumulated usage and cost.
+The transcript shows your prompts, Pi's responses, tool calls, results, and errors. You write prompts and commands in the editor. The footer shows the current folder, session, model, context usage, and accumulated usage and cost. When the system prompt changes mid-session, such as when rules or skills change or tools are added or removed, the transcript shows a dim notice like `System prompt updated: rules, skills; tools +bash -write` rather than the prompt text. Set `showMessageUsage` to show a dim token and cost line under each assistant message.
 
 ## Enter a prompt
 

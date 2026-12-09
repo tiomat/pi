@@ -639,6 +639,27 @@ describe("SettingsManager", () => {
 		});
 	});
 
+	describe("showMessageUsage", () => {
+		it("defaults to false and persists the toggle", async () => {
+			const manager = SettingsManager.create(projectDir, agentDir);
+
+			expect(manager.getShowMessageUsage()).toBe(false);
+
+			manager.setShowMessageUsage(true);
+			await manager.flush();
+
+			expect(manager.getShowMessageUsage()).toBe(true);
+			const savedSettings = JSON.parse(readFileSync(join(agentDir, "settings.json"), "utf-8"));
+			expect(savedSettings.showMessageUsage).toBe(true);
+		});
+
+		it("reads the toggle from settings", () => {
+			writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ showMessageUsage: true }));
+
+			expect(SettingsManager.create(projectDir, agentDir).getShowMessageUsage()).toBe(true);
+		});
+	});
+
 	describe("markdown.mermaid", () => {
 		it("defaults to streaming and persists rendering modes", async () => {
 			const manager = SettingsManager.create(projectDir, agentDir);

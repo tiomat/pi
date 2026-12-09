@@ -1036,6 +1036,16 @@ export class SettingsManager {
 		return this.settings.hideThinkingBlock ?? SETTINGS_DEFAULTS.hideThinkingBlock;
 	}
 
+	getShowMessageUsage(): boolean {
+		return this.settings.showMessageUsage ?? SETTINGS_DEFAULTS.showMessageUsage;
+	}
+
+	setShowMessageUsage(show: boolean): void {
+		this.globalSettings.showMessageUsage = show;
+		this.markModified("showMessageUsage");
+		this.save();
+	}
+
 	getExternalEditorCommand(): string {
 		const configuredEditor = this.settings.externalEditor;
 		if (typeof configuredEditor === "string" && configuredEditor.trim() !== "") {

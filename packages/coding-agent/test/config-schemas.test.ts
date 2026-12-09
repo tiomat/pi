@@ -330,6 +330,7 @@ describe("generated configuration schemas", () => {
 			{ httpIdleTimeoutMs: "bogus" },
 			{ websocketConnectTimeoutMs: "30000" },
 			{ codemode: { inlineBudget: -1 } },
+			{ showMessageUsage: "yes" },
 		]) {
 			expect(validator.Check(invalid)).toBe(false);
 		}
@@ -343,6 +344,7 @@ describe("generated configuration schemas", () => {
 				httpIdleTimeoutMs: 0,
 				websocketConnectTimeoutMs: "disabled",
 				codemode: { inlineBudget: 0 },
+				showMessageUsage: true,
 			}),
 		).toBe(true);
 	});
