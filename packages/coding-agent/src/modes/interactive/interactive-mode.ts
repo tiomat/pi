@@ -128,7 +128,6 @@ import {
 	sessionEntryToContextMessages,
 	type UsageEntry,
 } from "../../core/session-manager.ts";
-import { clearSessionBusy, markSessionBusy, readBusySessions } from "../../core/session-status.ts";
 import type { FullscreenExitOutput, TuiMode } from "../../core/settings-manager.ts";
 import { BUILTIN_SLASH_COMMANDS } from "../../core/slash-commands.ts";
 import { getSourcePackageKey, type SourceInfo } from "../../core/source-info.ts";
@@ -182,7 +181,6 @@ import { piLogoLines, piWordmark, supportsPiLogo } from "./components/pi-logo.ts
 import { createLoginMenuSelector } from "./components/radius-login-selector.ts";
 import { ScopedModelsSelectorComponent } from "./components/scoped-models-selector.ts";
 import { SessionSelectorComponent } from "./components/session-selector.ts";
-import { SessionSidebar } from "./components/session-sidebar.ts";
 import { SettingsSelectorComponent } from "./components/settings-selector.ts";
 import { SkillInvocationMessageComponent } from "./components/skill-invocation-message.ts";
 import {
@@ -317,12 +315,6 @@ function isUsageSessionEntry(item: RenderSessionItem): item is Extract<SessionEn
 // EPIPE: writes after the reader closed. On Windows this is how a dead console host (conhost,
 // OpenConsole) shows up: no signal is sent, every later write fails and input stops.
 const DEAD_TERMINAL_ERROR_CODES = new Set(["EIO", "EPIPE", "ENOTCONN", "ENOTTY"]);
-
-/** Transcript columns the session sidebar leaves free before it hides itself. */
-const SIDEBAR_MIN_CHAT_WIDTH = 60;
-
-/** How often the visible sidebar picks up busy markers of other pi processes. */
-const SIDEBAR_STATUS_POLL_MS = 2000;
 
 function isDeadTerminalError(error: unknown): boolean {
 	if (!error || typeof error !== "object" || !("code" in error)) {
@@ -593,11 +585,6 @@ export class InteractiveMode {
 	private documentContainer: Container;
 	private transcriptScrollView: TuiLayouts.ScrollView | undefined;
 	private fullscreenLayoutRoot: Component | undefined;
-	private sessionSidebar: SessionSidebar | undefined;
-	private sidebarShown = true;
-	private sidebarStatusTimer: NodeJS.Timeout | undefined;
-	/** Marker cleanups of every session this process runs, including ones running in the background. */
-	private readonly sessionMarkers = new Map<AgentSession, () => void>();
 	private pendingMessagesContainer: Container;
 	private statusContainer: Container;
 	private defaultEditor: CustomEditor;
@@ -771,8 +758,6 @@ export class InteractiveMode {
 				() => getProgramResumeCommand(this.sessionManager, options.programResumeFlags ?? []),
 			);
 		}
-		// Switching on a click must not cost the user the reply that is still streaming.
-		this.runtimeHost.setKeepRunningInBackground(true);
 		this.runtimeHost.setBeforeSessionInvalidate(() => {
 			this.resetExtensionUI();
 		});
@@ -1075,12 +1060,7 @@ export class InteractiveMode {
 		if (previousUi.hasOverlayEntries) return false;
 
 		const components = [...previousUi.children];
-		// The sidebar only exists in the fullscreen layout, so its focus falls back to the editor.
-		const previousFocus = previousUi.getFocusedComponent();
-		const focus =
-			previousFocus !== null && previousFocus === this.sessionSidebar && mode !== "fullscreen"
-				? this.editor
-				: previousFocus;
+		const focus = previousUi.getFocusedComponent();
 		const terminal = previousUi.terminal;
 		const showHardwareCursor = previousUi.getShowHardwareCursor();
 		const clearOnShrink = previousUi.getClearOnShrink();
@@ -1146,9 +1126,6 @@ export class InteractiveMode {
 
 		// Keep one component tree and remount it when changing renderers.
 		this.renderWidgets(); // Initialize with default spacer
-		const sidebar = this.createSessionSidebar();
-		this.sessionSidebar = sidebar;
-		this.sidebarShown = this.settingsManager.getSidebarEnabled();
 		const viewport = createChatViewport({
 			document: this.documentContainer,
 			pendingMessages: this.pendingMessagesContainer,
@@ -1157,11 +1134,6 @@ export class InteractiveMode {
 			editor: this.editorContainer,
 			widgetsBelow: this.widgetContainerBelow,
 			footer: this.footerContainer,
-			sidebar: {
-				component: sidebar,
-				width: this.settingsManager.getSidebarWidth(),
-				visible: (viewportWidth) => this.isSessionSidebarVisible(viewportWidth),
-			},
 			scrollbar: this.settingsManager.getFullscreenScrollbar(),
 			scrollbarTrackStyle: (text) => theme.fg("scrollbarTrack", text),
 			scrollbarThumbStyle: (text) => theme.fg("scrollbarThumb", text),
@@ -1187,7 +1159,6 @@ export class InteractiveMode {
 		this.ui.setSuspendSignalHandler(() => this.handleCtrlZ());
 		// Start the UI before initializing extensions so session_start handlers can use interactive dialogs
 		this.ui.start();
-		this.startSidebarStatusPolling();
 		this.isInitialized = true;
 		this.programStatus.report();
 		this.programResume?.report();
@@ -2374,7 +2345,6 @@ export class InteractiveMode {
 		await this.updateAvailableProviderCount();
 		this.updateEditorBorderColor();
 		this.updateTerminalTitle();
-		this.refreshSessionSidebar();
 	}
 
 	private async handleFatalRuntimeError(prefix: string, error: unknown): Promise<never> {
@@ -3386,7 +3356,6 @@ export class InteractiveMode {
 		this.defaultEditor.onAction("app.session.tree", () => this.showTreeSelector());
 		this.defaultEditor.onAction("app.session.fork", () => this.showUserMessageSelector());
 		this.defaultEditor.onAction("app.session.resume", () => this.showSessionSelector());
-		this.defaultEditor.onAction("app.sidebar.toggle", () => this.toggleSessionSidebar());
 
 		this.defaultEditor.onChange = (text: string) => {
 			const wasBashMode = this.isBashMode;
@@ -3671,7 +3640,6 @@ export class InteractiveMode {
 		this.unsubscribe = this.session.subscribe(async (event) => {
 			await this.handleEvent(event);
 		});
-		this.trackSessionMarker(this.session);
 	}
 
 	private async handleEvent(event: AgentSessionEvent): Promise<void> {
@@ -5224,137 +5192,6 @@ export class InteractiveMode {
 	}
 
 	// =========================================================================
-	// Session sidebar
-	// =========================================================================
-
-	private createSessionSidebar(): SessionSidebar {
-		return new SessionSidebar({
-			keybindings: this.keybindings,
-			listSessions: () => SessionManager.list(this.sessionManager.getCwd(), this.sessionManager.getSessionDir()),
-			getViewportHeight: () => this.ui.terminal.rows,
-			currentSessionFile: () => this.sessionManager.getSessionFile(),
-			readBusySessions: () => readBusySessions(),
-			isFocused: () => this.renderer.getFocusedComponent() === this.sessionSidebar,
-			canFocus: () => this.isSessionSidebarVisible(this.ui.terminal.columns),
-			onSelect: (sessionPath) => this.selectSessionFromSidebar(sessionPath),
-			onNewSession: () => {
-				this.focusEditorFromSidebar();
-				void this.handleClearCommand();
-			},
-			onCancel: () => this.focusEditorFromSidebar(),
-			onToggle: () => this.toggleSessionSidebar(),
-			onChange: () => this.ui.requestRender(),
-		});
-	}
-
-	/** The column only shows in fullscreen mode and when the transcript keeps its minimum width. */
-	private isSessionSidebarVisible(viewportWidth: number): boolean {
-		return (
-			this.sidebarShown &&
-			this.renderer.mode === "fullscreen" &&
-			viewportWidth >= this.settingsManager.getSidebarWidth() + SIDEBAR_MIN_CHAT_WIDTH
-		);
-	}
-
-	private toggleSessionSidebar(): void {
-		const sidebar = this.sessionSidebar;
-		if (!sidebar) return;
-		if (this.renderer.mode !== "fullscreen") {
-			this.showStatus("The session sidebar is available in fullscreen mode only");
-			return;
-		}
-		const minimum = this.settingsManager.getSidebarWidth() + SIDEBAR_MIN_CHAT_WIDTH;
-		if (this.ui.terminal.columns < minimum) {
-			this.showStatus(`The session sidebar needs a terminal at least ${minimum} columns wide`);
-			return;
-		}
-
-		if (this.sidebarShown && this.renderer.getFocusedComponent() === sidebar) {
-			this.sidebarShown = false;
-			this.ui.setFocus(this.editor);
-		} else {
-			this.sidebarShown = true;
-			this.focusSessionSidebar();
-		}
-		this.ui.requestRender();
-	}
-
-	private focusSessionSidebar(): void {
-		const sidebar = this.sessionSidebar;
-		if (!sidebar) return;
-		this.ui.setFocus(sidebar);
-		sidebar.refreshStatus();
-		this.refreshSessionSidebar();
-		this.ui.requestRender();
-	}
-
-	private focusEditorFromSidebar(): void {
-		this.ui.setFocus(this.editor);
-		this.ui.requestRender();
-	}
-
-	private refreshSessionSidebar(): void {
-		const sidebar = this.sessionSidebar;
-		if (!sidebar || !this.sidebarShown) return;
-		void sidebar.refresh();
-	}
-
-	private startSidebarStatusPolling(): void {
-		if (this.sidebarStatusTimer !== undefined) return;
-		const timer = setInterval(() => {
-			if (!this.isSessionSidebarVisible(this.ui.terminal.columns)) return;
-			this.sessionSidebar?.refreshStatus();
-		}, SIDEBAR_STATUS_POLL_MS);
-		timer.unref();
-		this.sidebarStatusTimer = timer;
-	}
-
-	private stopSidebarStatusPolling(): void {
-		if (this.sidebarStatusTimer === undefined) return;
-		clearInterval(this.sidebarStatusTimer);
-		this.sidebarStatusTimer = undefined;
-	}
-
-	/**
-	 * Keeps the busy marker of one session up to date for as long as this process holds it, so other
-	 * pi processes can show it. Sessions switched away from keep their marker while their turn runs.
-	 */
-	private trackSessionMarker(session: AgentSession): void {
-		if (this.sessionMarkers.has(session)) return;
-		let published: { readonly path: string; readonly busy: boolean } | undefined;
-		const sync = () => {
-			const path = session.sessionFile;
-			const busy = path !== undefined && (session.isStreaming || session.isCompacting);
-			if (published !== undefined && (published.path !== path || published.busy !== busy)) {
-				if (published.busy) clearSessionBusy(published.path);
-				published = undefined;
-			}
-			if (path === undefined || published !== undefined) return;
-			published = { path, busy };
-			if (busy) markSessionBusy(path);
-			else clearSessionBusy(path);
-		};
-		const unsubscribe = session.subscribe(sync);
-		this.sessionMarkers.set(session, () => {
-			unsubscribe();
-			if (published?.busy) clearSessionBusy(published.path);
-			published = undefined;
-		});
-		sync();
-	}
-
-	private selectSessionFromSidebar(sessionPath: string): void {
-		this.focusEditorFromSidebar();
-		if (sessionPath === this.sessionManager.getSessionFile()) return;
-		// Sessions of this process stay live, so another writer can only come from another process.
-		if (readBusySessions().has(sessionPath) && !this.runtimeHost.isRunningInBackground(sessionPath)) {
-			this.showWarning("That session is running in another pi process.");
-			return;
-		}
-		void this.handleResumeSession(sessionPath);
-	}
-
-	// =========================================================================
 	// Selectors
 	// =========================================================================
 
@@ -6244,7 +6081,7 @@ export class InteractiveMode {
 	private async handleResumeSession(
 		sessionPath: string,
 		options?: Parameters<ExtensionCommandContext["switchSession"]>[1],
-	): Promise<{ cancelled: boolean; attached?: boolean }> {
+	): Promise<{ cancelled: boolean }> {
 		this.clearStatusIndicator();
 		try {
 			const result = await this.runtimeHost.switchSession(sessionPath, {
@@ -6254,7 +6091,7 @@ export class InteractiveMode {
 			if (result.cancelled) {
 				return result;
 			}
-			this.showStatus(result.attached ? "Switched back to the running session" : "Resumed session");
+			this.showStatus("Resumed session");
 			return result;
 		} catch (error: unknown) {
 			if (error instanceof MissingSessionCwdError) {
@@ -7602,9 +7439,6 @@ export class InteractiveMode {
 		this.clearStatusIndicator();
 		this.themeController.disableAutoSync();
 		this.clearExtensionTerminalInputListeners();
-		this.stopSidebarStatusPolling();
-		for (const cleanup of this.sessionMarkers.values()) cleanup();
-		this.sessionMarkers.clear();
 		this.footer.dispose();
 		this.footerDataProvider.dispose();
 		if (this.unsubscribe) {

@@ -1338,17 +1338,6 @@ export class SettingsManager {
 		this.save();
 	}
 
-	getSidebarEnabled(): boolean {
-		return this.settings.sidebar?.enabled ?? SETTINGS_DEFAULTS.sidebar.enabled;
-	}
-
-	getSidebarWidth(): number {
-		const width = this.settings.sidebar?.width;
-		return typeof width === "number" && Number.isFinite(width)
-			? Math.max(20, Math.min(60, Math.floor(width)))
-			: SETTINGS_DEFAULTS.sidebar.width;
-	}
-
 	getImageAutoResize(): boolean {
 		return this.settings.images?.autoResize ?? SETTINGS_DEFAULTS.images.autoResize;
 	}

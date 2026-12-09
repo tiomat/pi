@@ -64,23 +64,12 @@ function extractUserMessageText(content: string | Array<{ type: string; text?: s
 		.join("");
 }
 
-/** A live session that is not on screen, with everything needed to show it again without reopening. */
-interface HeldSession {
-	readonly session: AgentSession;
-	readonly services: AgentSessionServices;
-	readonly diagnostics: AgentSessionRuntimeDiagnostic[];
-	readonly modelFallbackMessage?: string;
-}
-
-/** How many switched-away sessions stay live before the oldest idle one is closed. */
-const MAX_HELD_SESSIONS = 8;
-
 /**
  * Owns the current AgentSession plus its cwd-bound services.
  *
- * Session replacement methods swap the current runtime for the next one: they either tear it down
- * or, when the host keeps sessions alive, hold it for a later switch back. If creation fails, the
- * error is propagated to the caller. The caller is responsible for user-facing error handling.
+ * Session replacement methods tear down the current runtime first, then create
+ * and apply the next runtime. If creation fails, the error is propagated to the
+ * caller. The caller is responsible for user-facing error handling.
  */
 export class AgentSessionRuntime {
 	private rebindSession?: (session: AgentSession) => Promise<void>;
@@ -92,9 +81,6 @@ export class AgentSessionRuntime {
 	private _modelFallbackMessage?: string;
 	/** `type\0message` of every diagnostic takeUnreportedDiagnostics() returned so far. */
 	private readonly reportedDiagnosticKeys = new Set<string>();
-	/** Sessions this process keeps alive after the host switched away, keyed by resolved session file. */
-	private readonly held = new Map<string, HeldSession>();
-	private keepRunningInBackground = false;
 
 	constructor(
 		_session: AgentSession,
@@ -197,68 +183,6 @@ export class AgentSessionRuntime {
 		return { cancelled: result?.cancel === true };
 	}
 
-	/**
-	 * Keep replaced sessions alive so switching back shows them live instead of reopening the file,
-	 * the way a client switches between the sessions of a server. Off by default: a host that
-	 * replaces a session on its own terms keeps the settle-before-replacement contract.
-	 */
-	setKeepRunningInBackground(enabled: boolean): void {
-		this.keepRunningInBackground = enabled;
-	}
-
-	/** True while a session file of this process stays live after the host switched to another one. */
-	isRunningInBackground(sessionPath: string): boolean {
-		return this.held.has(resolvePath(sessionPath));
-	}
-
-	private async releaseCurrent(reason: SessionShutdownEvent["reason"], targetSessionFile?: string): Promise<void> {
-		if (this.keepRunningInBackground && this.session.sessionFile !== undefined) {
-			this.holdCurrent(this.session.sessionFile);
-			return;
-		}
-		await this.teardownCurrent(reason, targetSessionFile);
-	}
-
-	/** Moves the current session aside, still running, and evicts the oldest idle one past the cap. */
-	private holdCurrent(sessionFile: string): void {
-		this.held.set(resolvePath(sessionFile), {
-			session: this.session,
-			services: this._services,
-			diagnostics: this._diagnostics,
-			modelFallbackMessage: this._modelFallbackMessage,
-		});
-		this.evictIdleHeld();
-	}
-
-	private attachHeld(key: string): void {
-		const held = this.held.get(key);
-		if (!held) throw new Error(`No live session for ${key}`);
-		this.held.delete(key);
-		this._session = held.session;
-		this._services = held.services;
-		this._diagnostics = held.diagnostics;
-		this._modelFallbackMessage = held.modelFallbackMessage;
-	}
-
-	private evictIdleHeld(): void {
-		if (this.held.size <= MAX_HELD_SESSIONS) return;
-		for (const [key, held] of this.held) {
-			if (held.session.isStreaming || held.session.isCompacting) continue;
-			this.held.delete(key);
-			void this.disposeHeld(held);
-			return;
-		}
-	}
-
-	private async disposeHeld(held: HeldSession): Promise<void> {
-		await held.session.abort();
-		await emitSessionShutdownEvent(held.session.extensionRunner, {
-			type: "session_shutdown",
-			reason: "quit",
-		});
-		held.session.dispose();
-	}
-
 	private async teardownCurrent(reason: SessionShutdownEvent["reason"], targetSessionFile?: string): Promise<void> {
 		// Settle any active response first so the aborted turn (including tool
 		// results) is persisted to the outgoing session before it is replaced.
@@ -295,20 +219,10 @@ export class AgentSessionRuntime {
 			withSession?: (ctx: ReplacedSessionContext) => Promise<void>;
 			projectTrustContextFactory?: (cwd: string) => ProjectTrustContext;
 		},
-	): Promise<{ cancelled: boolean; attached?: boolean }> {
+	): Promise<{ cancelled: boolean }> {
 		const beforeResult = await this.emitBeforeSwitch("resume", sessionPath);
 		if (beforeResult.cancelled) {
 			return beforeResult;
-		}
-
-		const heldKey = resolvePath(sessionPath);
-		if (this.held.has(heldKey)) {
-			// Back to a session this process still runs: no reopening, no restart, its turn goes on.
-			if (this.session.sessionFile !== undefined) this.holdCurrent(this.session.sessionFile);
-			else await this.teardownCurrent("resume", sessionPath);
-			this.attachHeld(heldKey);
-			await this.finishSessionReplacement(options?.withSession);
-			return { cancelled: false, attached: true };
 		}
 
 		const previousSessionFile = this.session.sessionFile;
@@ -318,15 +232,16 @@ export class AgentSessionRuntime {
 			options?.cwdOverride,
 		);
 		assertSessionCwdExists(sessionManager, this.cwd);
-		const next = await this.createRuntime({
-			cwd: sessionManager.getCwd(),
-			agentDir: this.services.agentDir,
-			sessionManager,
-			sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
-			projectTrustContext: options?.projectTrustContextFactory?.(sessionManager.getCwd()),
-		});
-		await this.releaseCurrent("resume", sessionManager.getSessionFile());
-		this.apply(next);
+		await this.teardownCurrent("resume", sessionManager.getSessionFile());
+		this.apply(
+			await this.createRuntime({
+				cwd: sessionManager.getCwd(),
+				agentDir: this.services.agentDir,
+				sessionManager,
+				sessionStartEvent: { type: "session_start", reason: "resume", previousSessionFile },
+				projectTrustContext: options?.projectTrustContextFactory?.(sessionManager.getCwd()),
+			}),
+		);
 		await this.finishSessionReplacement(options?.withSession);
 		return { cancelled: false };
 	}
@@ -350,14 +265,15 @@ export class AgentSessionRuntime {
 			sessionManager.newSession({ parentSession: options.parentSession });
 		}
 
-		const next = await this.createRuntime({
-			cwd: this.cwd,
-			agentDir: this.services.agentDir,
-			sessionManager,
-			sessionStartEvent: { type: "session_start", reason: "new", previousSessionFile },
-		});
-		await this.releaseCurrent("new", sessionManager.getSessionFile());
-		this.apply(next);
+		await this.teardownCurrent("new", sessionManager.getSessionFile());
+		this.apply(
+			await this.createRuntime({
+				cwd: this.cwd,
+				agentDir: this.services.agentDir,
+				sessionManager,
+				sessionStartEvent: { type: "session_start", reason: "new", previousSessionFile },
+			}),
+		);
 		if (options?.setup) {
 			await options.setup(this.session.sessionManager);
 			this.session.refreshContext();
@@ -525,10 +441,6 @@ export class AgentSessionRuntime {
 	 * is saved would lose the login (#11692).
 	 */
 	async dispose(): Promise<void> {
-		for (const held of [...this.held.values()]) {
-			await this.disposeHeld(held);
-		}
-		this.held.clear();
 		await this.session.abort();
 		await emitSessionShutdownEvent(this.session.extensionRunner, {
 			type: "session_shutdown",

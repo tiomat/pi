@@ -145,16 +145,6 @@ On native Windows, `app.suspend` has no default because Windows terminals do not
 | `app.session.delete` | `ctrl+d` | Delete session |
 | `app.session.deleteNoninvasive` | `ctrl+backspace` | Delete session when query is empty |
 
-### Session sidebar
-
-The session sidebar lists the sessions of the current directory beside the transcript. It only exists in fullscreen mode, and it hides itself when the terminal is narrower than the sidebar width plus 60 transcript columns.
-
-| Keybinding id | Default | Description |
-|--------|---------|-------------|
-| `app.sidebar.toggle` | `ctrl+b` | Show and focus the sidebar, or hide it and return to the editor |
-
-While the sidebar has focus, the selection keys navigate it, `enter` switches to the highlighted session, `escape` returns to the editor, and `app.session.new` starts a new session. A click on a row switches to that session and the mouse wheel scrolls the list; the `+ New session` row above the sessions starts one. `app.session.new` has no default key in the editor. In the editor, `ctrl+b` opens the sidebar instead of moving the cursor left; rebind `tui.editor.cursorLeft` or `app.sidebar.toggle` to keep both.
-
 ### Models and Thinking
 
 | Keybinding id | Default | Description |

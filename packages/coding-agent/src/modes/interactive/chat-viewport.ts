@@ -1,12 +1,4 @@
-import { type Component, HStack, ScrollView, type ScrollViewScrollbar, VStack } from "@earendil-works/pi-tui";
-
-/** Left column shown beside the transcript, as wide as `width` when the viewport allows it. */
-export interface ChatViewportSidebar {
-	readonly component: Component;
-	readonly width: number;
-	/** Hides the column for viewports it does not fit in. */
-	readonly visible?: (viewportWidth: number) => boolean;
-}
+import { type Component, ScrollView, type ScrollViewScrollbar, VStack } from "@earendil-works/pi-tui";
 
 export interface ChatViewportOptions {
 	readonly document: Component;
@@ -16,7 +8,6 @@ export interface ChatViewportOptions {
 	readonly footer: Component;
 	readonly widgetsAbove?: Component;
 	readonly widgetsBelow?: Component;
-	readonly sidebar?: ChatViewportSidebar;
 	readonly scrollbar?: ScrollViewScrollbar;
 	readonly scrollbarTrackStyle?: (text: string) => string;
 	readonly scrollbarThumbStyle?: (text: string) => string;
@@ -45,31 +36,11 @@ export function createChatViewport(options: ChatViewportOptions): ChatViewport {
 		...(options.widgetsBelow === undefined ? [] : [{ component: options.widgetsBelow, shrink: 1, minSize: 0 }]),
 		{ component: options.footer, shrink: 1, minSize: 0 },
 	]);
-	const main = new VStack([
-		{ component: transcript, basis: 0, grow: 1, shrink: 1, minSize: 1 },
-		{ component: dock, basis: "auto", grow: 0, shrink: 1, minSize: 1 },
-	]);
-	const sidebar = options.sidebar;
 	return {
 		transcript,
-		root:
-			sidebar === undefined
-				? main
-				: new HStack(
-						[
-							{
-								component: sidebar.component,
-								basis: sidebar.width,
-								grow: 0,
-								shrink: 0,
-								minSize: sidebar.width,
-								maxSize: sidebar.width,
-								visible: (viewport) => sidebar.visible?.(viewport.width) ?? true,
-							},
-							{ component: main, basis: 0, grow: 1, shrink: 1, minSize: 1 },
-						],
-						// One blank column keeps the transcript border off the sidebar edge.
-						{ gap: 1 },
-					),
+		root: new VStack([
+			{ component: transcript, basis: 0, grow: 1, shrink: 1, minSize: 1 },
+			{ component: dock, basis: "auto", grow: 0, shrink: 1, minSize: 1 },
+		]),
 	};
 }
