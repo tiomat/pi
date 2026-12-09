@@ -13,6 +13,7 @@ import { SETTINGS_DEFAULTS } from "./settings-defaults.ts";
 import type {
 	CacheWarmingMode,
 	CompactionModelOverride,
+	ContextClearingSettings,
 	DefaultProjectTrust,
 	FullscreenExitOutput,
 	MermaidRenderingMode,
@@ -36,6 +37,7 @@ export type {
 	CodemodeSettings,
 	CompactionModelOverride,
 	CompactionSettings,
+	ContextClearingSettings,
 	DefaultProjectTrust,
 	FullscreenExitOutput,
 	ImageSettings,
@@ -929,6 +931,33 @@ export class SettingsManager {
 				enabled: this.getCompactionIdleEnabled(),
 				minTokens: this.getCompactionIdleMinTokens(),
 			},
+		};
+	}
+
+	/** Tool-result clearing is off by default; validate values because settings files are not schema-checked on load. */
+	getContextClearingSettings(): Required<ContextClearingSettings> {
+		const contextClearing = this.settings.contextClearing;
+		if (contextClearing !== undefined && !isMergeableObject(contextClearing)) {
+			throw new Error(`Invalid contextClearing setting: ${String(contextClearing)}. Expected an object.`);
+		}
+		const enabled = contextClearing?.enabled;
+		if (enabled !== undefined && typeof enabled !== "boolean") {
+			throw new Error(`Invalid contextClearing.enabled setting: ${String(enabled)}. Expected a boolean.`);
+		}
+		const keepRecentToolResults = contextClearing?.keepRecentToolResults;
+		if (
+			keepRecentToolResults !== undefined &&
+			(typeof keepRecentToolResults !== "number" ||
+				!Number.isSafeInteger(keepRecentToolResults) ||
+				keepRecentToolResults < 1)
+		) {
+			throw new Error(
+				`Invalid contextClearing.keepRecentToolResults setting: ${String(keepRecentToolResults)}. Expected a positive safe integer.`,
+			);
+		}
+		return {
+			enabled: enabled ?? SETTINGS_DEFAULTS.contextClearing.enabled,
+			keepRecentToolResults: keepRecentToolResults ?? SETTINGS_DEFAULTS.contextClearing.keepRecentToolResults,
 		};
 	}
 

@@ -15,6 +15,10 @@ export const SETTINGS_DEFAULTS = {
 			minTokens: 100000,
 		},
 	},
+	contextClearing: {
+		enabled: false,
+		keepRecentToolResults: 6,
+	},
 	branchSummary: {
 		reserveTokens: 16384,
 		skipPrompt: false,

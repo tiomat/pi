@@ -46,6 +46,21 @@ const CompactionSettingsSchema = Type.Object({
 	),
 });
 
+const ContextClearingSettingsSchema = Type.Object({
+	enabled: Type.Optional(
+		Type.Boolean({
+			description: "Omit old tool results from model context before a request.",
+			default: SETTINGS_DEFAULTS.contextClearing.enabled,
+		}),
+	),
+	keepRecentToolResults: Type.Optional(
+		positiveSafeInteger({
+			description: "Most recent tool results kept in model context.",
+			default: SETTINGS_DEFAULTS.contextClearing.keepRecentToolResults,
+		}),
+	),
+});
+
 const BranchSummarySettingsSchema = Type.Object({
 	reserveTokens: Type.Optional(
 		Type.Number({
@@ -329,6 +344,7 @@ export const SettingsSchema = Type.Object(
 		),
 		theme: Type.Optional(Type.String()),
 		compaction: Type.Optional(CompactionSettingsSchema),
+		contextClearing: Type.Optional(ContextClearingSettingsSchema),
 		branchSummary: Type.Optional(BranchSummarySettingsSchema),
 		retry: Type.Optional(RetrySettingsSchema),
 		hideThinkingBlock: Type.Optional(Type.Boolean({ default: SETTINGS_DEFAULTS.hideThinkingBlock })),
@@ -549,6 +565,7 @@ type SettingsInput = Static<typeof SettingsSchema>;
 
 export interface CompactionModelOverride extends Static<typeof CompactionModelOverrideSchema> {}
 export interface CompactionSettings extends Static<typeof CompactionSettingsSchema> {}
+export interface ContextClearingSettings extends Static<typeof ContextClearingSettingsSchema> {}
 export interface BranchSummarySettings extends Static<typeof BranchSummarySettingsSchema> {}
 export interface ProviderRetrySettings extends Static<typeof ProviderRetrySettingsSchema> {}
 export interface RetrySettings extends Omit<Static<typeof RetrySettingsSchema>, "maxDelayMs"> {}

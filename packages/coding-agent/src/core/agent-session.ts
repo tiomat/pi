@@ -79,6 +79,7 @@ import {
 	prepareCompaction,
 	shouldCompact,
 } from "./compaction/index.ts";
+import { selectToolResultsToClear } from "./context-clearing.ts";
 import { DEFAULT_THINKING_LEVEL, THINKING_LEVEL_OPTIONS } from "./defaults.ts";
 import { exportSessionToHtml, type ToolHtmlRenderer } from "./export-html/index.ts";
 import { createToolHtmlRenderer } from "./export-html/tool-renderer.ts";
@@ -872,6 +873,7 @@ export class AgentSession {
 	}
 
 	private async _compactBeforeNextAssistantResponse(context: AgentContext): Promise<AgentContext> {
+		this._clearOldToolResults();
 		const projection = this.sessionManager.buildSessionProjection();
 		// A virtual selection is checked in prepareRequest, against the model the request is routed to.
 		const model = this.model;
@@ -888,6 +890,7 @@ export class AgentSession {
 			const failed = this._failedResponse;
 			this._failedResponse = undefined;
 			const prepare = async () => {
+				this._clearOldToolResults();
 				const projection = this.sessionManager.buildSessionProjection();
 				const canonicalContext = {
 					...request.context,
@@ -1039,6 +1042,27 @@ export class AgentSession {
 			for (const message of entry.messages) this._entryIdsByMessage.set(message, entry.sourceEntry.id);
 		}
 		this.agent.state.messages = projection.messages;
+	}
+
+	/**
+	 * Persistently omit tool results older than the configured recent window. Runs before a
+	 * request, so the rebuilt projection is what the provider and extension hooks receive. Each
+	 * target is edited at most once; later runs only clear results that are still unedited.
+	 */
+	private _clearOldToolResults(): void {
+		const settings = this.settingsManager.getContextClearingSettings();
+		if (!settings.enabled) return;
+		const targetIds = selectToolResultsToClear(
+			this.sessionManager.buildSessionProjection().entries,
+			settings.keepRecentToolResults,
+		);
+		if (targetIds.length === 0) return;
+		for (const targetId of targetIds) {
+			const editId = this.sessionManager.appendContextEdit(targetId, null);
+			const entry = this.sessionManager.getEntry(editId);
+			if (entry) this._emit({ type: "entry_appended", entry });
+		}
+		this._refreshFinalizedContext();
 	}
 
 	private _applyBoundaryDrafts(manager: SessionManager, drafts: SessionBoundaryDraft[]): SessionEntry[] {

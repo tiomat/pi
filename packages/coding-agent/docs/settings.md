@@ -79,6 +79,8 @@ CLI tool options override this setting for one invocation. `--tools` with only `
 |---|---|---|---|
 | `sessionDir` | string | Agent session directory | Session storage directory. Relative paths resolve from the working directory. `PI_CODING_AGENT_SESSION_DIR` and `--session-dir` override this setting. |
 | `sessionShareDestination` | `"auto" \| "gist" \| "radius"` | `"auto"` | Destination used by `/share`. `auto` uses Radius when authenticated and otherwise creates a GitHub gist. `gist` always uses a gist. `radius` requires Radius authentication and never falls back to a gist. |
+| `contextClearing.enabled` | boolean | `false` | Persistently omit old tool results from model context before a request. |
+| `contextClearing.keepRecentToolResults` | number | `6` | Most recent tool results kept in model context when clearing is enabled. |
 
 ### Compaction
 
@@ -98,6 +100,10 @@ Compaction token values must be non-negative safe integers. Each value resolves 
 Idle compaction is off by default. A session with at least `compaction.idle.minTokens` context tokens keeps its prompt cache warm for up to an hour after its run settles; when idle compaction is enabled, it compacts at the end of that window while the cache is still warm. A new prompt cancels the pending handoff.
 
 See [Compaction Reference](compaction.md) for trigger, summarization, and validation behavior.
+
+### Context clearing
+
+Context clearing is off by default. When `contextClearing.enabled` is true, Pi omits tool results older than the newest `contextClearing.keepRecentToolResults` results from model context before each request. `keepRecentToolResults` must be a positive safe integer. Omissions are persisted as `context_edit` entries, so a resumed session replays the same cleared context. Only tool results are cleared: user, assistant, system, and custom messages stay. A result is skipped when omitting it would leave an assistant tool call without a remaining result, so clearing never forces a provider to synthesize one. `pi sessions stats` counts the omissions as context edits. See [Compaction Reference](compaction.md#clearing-old-tool-results).
 
 ### Branch summaries
 

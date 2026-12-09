@@ -22,6 +22,14 @@ Pi has two summarization mechanisms:
 
 Both use closely related structured formats and track file operations cumulatively. Summarization requests disable prompt-cache writes because these one-off prompts are unlikely to be reused.
 
+## Clearing Old Tool Results
+
+With `contextClearing.enabled` (default `false`), Pi persistently omits tool results older than the newest `contextClearing.keepRecentToolResults` results (default `6`) from model context. It runs before each request, after pending messages are appended. The newest results always stay, so a run's fresh tool output is never removed.
+
+Clearing appends one `context_edit` entry with a `null` replacement per target and never appends a second edit for a target that already has one. The edits live in the session file, so resuming replays the cleared context, and `pi sessions stats` reports them as context edits. Raw entries, exports, billing totals, and history-search extensions still see the full transcript.
+
+Only tool results are cleared. A result is skipped when omitting it would leave an assistant tool call without any remaining result message in the projected context; providers would otherwise synthesize an empty result for that call. Clearing therefore follows the projection in call order rather than deciding per message greedily.
+
 ## Compaction
 
 ### When It Triggers

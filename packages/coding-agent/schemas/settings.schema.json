@@ -165,6 +165,23 @@
         }
       }
     },
+    "contextClearing": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Omit old tool results from model context before a request.",
+          "default": false
+        },
+        "keepRecentToolResults": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Most recent tool results kept in model context.",
+          "default": 6
+        }
+      }
+    },
     "branchSummary": {
       "type": "object",
       "properties": {
