@@ -10,6 +10,14 @@ const P = "plugins/providers";
 
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "ERNDL-1612: models list the newest first among equal matches",
+		file: `${P}/model-mention-web.ts`,
+		find: "NEWEST_FIRST.compare(b.label, a.label)",
+		replace: "a.label.localeCompare(b.label)",
+		tests: [`${P}/test/model-mention-web.test.ts`],
+		fails: "the newest models first",
+	},
+	{
 		rule: "ERNDL-1612: models are listed only for a match of 50 or more",
 		file: `${P}/model-mention-web.ts`,
 		find: "if (score < MATCH_MIN) continue;",
@@ -399,8 +407,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an open model list closes when the page traverses",
 		file: `${P}/model-picker.tsx`,
-		find: "{...root}\n\t\t\topen={popup.open}",
-		replace: "{...root}\n\t\t\topen={undefined}",
+		find: "{...root}\n\t\t\t\topen={popup.open}",
+		replace: "{...root}\n\t\t\t\topen={undefined}",
 		tests: [`${P}/test/model-picker.test.ts`],
 		fails: 'querySelector("[data-providers-models]") === null',
 	},
@@ -431,8 +439,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a form's picker draws field triggers",
 		file: `${P}/model-picker.tsx`,
-		find: 'return variant === "ghost"\n\t\t? ({ variant: "ghost", density: "compact" } as const)',
-		replace: 'return true\n\t\t? ({ variant: "ghost", density: "compact" } as const)',
+		find: 'return variant === "field"\n\t\t? ({ variant: "default", density: "default" } as const)',
+		replace: 'return false\n\t\t? ({ variant: "default", density: "default" } as const)',
 		tests: [`${P}/test/model-picker.test.ts`],
 		fails: "a form's field trigger",
 	},

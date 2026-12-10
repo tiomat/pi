@@ -7,7 +7,10 @@ import { providersPlugin } from "./plugin.ts";
 /** The providers plugin's texts, by key. */
 export const messages = providersPlugin.messages({
 	en: {
+		// The plugin's title (its `pluginTitle`: the Plugins page, the add sheet's rows).
+		plugin: "Model providers",
 		modelProviders: "Model providers",
+		modelProvider: "Model provider",
 		tickRead: "See",
 		tickUse: "Use",
 		tickManage: "Manage",
@@ -29,13 +32,19 @@ export const messages = providersPlugin.messages({
 		noSignIn: "This provider has no sign-in here.",
 		// Why a sign-in ended.
 		failed: "The sign-in failed.",
+		// A flow's own words for why it failed (pi-ai's: "That code was wrong.").
+		failedWith: (why: string) => why,
 		expired: "The sign-in took too long.",
 		stopped: "The sign-in was interrupted. Start it again.",
 		// The Settings part.
 		provider: "Provider",
 		status: "Status",
 		signedIn: "Signed in",
+		signedInHow: (how: string) => `Signed in · ${how}`,
+		methodSubscription: "subscription",
+		methodApiKey: "API key",
 		signInAgain: "Sign in again",
+		finishSignIn: "Finish signing in first.",
 		models: "Models",
 		noModels: "No models for this account.",
 		// The model picker.
@@ -44,15 +53,19 @@ export const messages = providersPlugin.messages({
 		modelSkeleton: "Model name",
 		chooseModel: "Choose a model",
 		noModel: "No model chosen",
+		noModelRow: "No model",
 		search: "Search models",
 		noneFound: "No models found.",
 		notAvailable: "Not available here",
 		noProviders: "No models here: a model provider in this workspace or above gives them",
+		noModelsHere: "No models here: a model provider in this place or above gives them.",
+		addProvider: "Add a model provider",
 		/** `noProviders` above a composer's field, and why sending doesn't help. */
 		noModelsNotice: (noProviders: string) => `${noProviders}. Messages get no answer until one does.`,
 		modelGone: (model: string) =>
 			`${model} isn't offered here any more: messages get no answer until another model is chosen.`,
 		thinkingLevel: "Thinking level",
+		thinking: "Thinking",
 		pickedModel: (name: string, provider: string) => `Model: ${name} (${provider})`,
 		pickedLevel: (level: string) => `Thinking level: ${level}`,
 		// The model choice's mention types: their groups in the `@` suggestions, and what a chip is to a screen reader.
