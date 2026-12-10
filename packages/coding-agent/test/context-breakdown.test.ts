@@ -2,7 +2,7 @@ import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, SystemMessage, ToolResultMessage, Usage } from "@earendil-works/pi-ai/compat";
 import { Type } from "typebox";
 import { describe, expect, it } from "vitest";
-import { summarizeContext } from "../src/core/context-breakdown.ts";
+import { contextSizeWarnings, summarizeContext } from "../src/core/context-breakdown.ts";
 
 const usage: Usage = {
 	input: 0,
@@ -102,5 +102,35 @@ describe("summarizeContext", () => {
 		const tokens = breakdown.largest.map((entry) => entry.tokens);
 		expect(tokens).toEqual([...tokens].sort((a, b) => b - a));
 		expect(tokens[0]).toBe(600);
+	});
+});
+
+describe("contextSizeWarnings", () => {
+	const empty = summarizeContext({ messages: [], systemPrompt: "" });
+
+	it("warns about a context file over the soft line or byte limit", () => {
+		const warnings = contextSizeWarnings({
+			breakdown: empty,
+			contextFiles: [
+				{ path: "/tmp/long/AGENTS.md", content: "x\n".repeat(201) },
+				{ path: "/tmp/small.md", content: "hello" },
+				{ path: "/tmp/big.md", content: "x".repeat(17 * 1024) },
+			],
+			contextWindow: 200_000,
+		});
+
+		expect(warnings.map((warning) => warning.source)).toEqual(["/tmp/long/AGENTS.md", "/tmp/big.md"]);
+	});
+
+	it("warns when the skills catalog takes more than 2% of the window", () => {
+		const breakdown = summarizeContext({
+			messages: [system({ sections: { skills: "x".repeat(20_000) } })],
+			systemPrompt: "",
+		});
+
+		expect(
+			contextSizeWarnings({ breakdown, contextFiles: [], contextWindow: 200_000 }).map((warning) => warning.source),
+		).toEqual(["skills"]);
+		expect(contextSizeWarnings({ breakdown, contextFiles: [], contextWindow: 1_000_000 })).toEqual([]);
 	});
 });

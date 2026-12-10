@@ -5,6 +5,7 @@
 ### Added
 
 - `/clear` hides every earlier message from model context without a summary or a model call, appending a `context_reset` boundary; the session file keeps the history and `/tree` can return to it. See [slash-commands.md](docs/slash-commands.md)
+- `/context` warns when one context file exceeds 200 lines or 16 KB, or the skills catalog exceeds 2% of the context window; nothing is truncated
 - Interactive mode shows a dim notice when a mid-session system prompt patch changes sections or tools, such as `System prompt updated: rules, skills; tools +bash -write`, instead of printing the prompt text; the initial system message produces no notice. See [usage.md](docs/usage.md)
 - `showMessageUsage` in `settings.json` adds a dim input, output, cache read/write, and cost line under each assistant message. Off by default. See [settings.md](docs/settings.md)
 - `edit` and `write` refuse to change a file whose content differs from what the session last read, telling the model to re-read it; a path the session never read keeps working as before

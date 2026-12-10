@@ -86,7 +86,7 @@ import {
 	detectCacheMiss,
 } from "../../core/cache-stats.ts";
 import { formatCacheWarmingStatus, formatCacheWarmingUsage } from "../../core/cache-warmer.ts";
-import { summarizeContext } from "../../core/context-breakdown.ts";
+import { contextSizeWarnings, summarizeContext } from "../../core/context-breakdown.ts";
 import { listDropCandidates, selectDropCandidate } from "../../core/context-drop.ts";
 import { type CrashRecord, findExtensionStackMatches, recordCrash, takeUnnotifiedCrash } from "../../core/crash-log.ts";
 import { DEFAULT_THINKING_LEVEL, THINKING_LEVEL_OPTIONS } from "../../core/defaults.ts";
@@ -7239,6 +7239,11 @@ export class InteractiveMode {
 	private handleContextCommand(): void {
 		const usage = this.session.getContextUsage();
 		const breakdown = summarizeContext({ messages: this.session.messages, systemPrompt: this.session.systemPrompt });
+		const warnings = contextSizeWarnings({
+			breakdown,
+			contextFiles: this.session.resourceLoader.getAgentsFiles().agentsFiles,
+			contextWindow: usage?.contextWindow ?? this.session.model?.contextWindow ?? 0,
+		});
 
 		const render = (): string => {
 			const row = (label: string, tokens: number, indent = 0): string =>
@@ -7250,6 +7255,12 @@ export class InteractiveMode {
 				text += `${theme.fg("dim", "Free:")} ${Math.max(0, usage.contextWindow - usage.tokens).toLocaleString()}\n`;
 			} else {
 				text += `${theme.fg("dim", "Used:")} unknown until the next model response\n`;
+			}
+			if (warnings.length > 0) {
+				text += `\n${theme.bold("Size warnings")}\n`;
+				for (const warning of warnings) {
+					text += `${theme.fg("warning", "!")} ${theme.fg("dim", warning.source)} ${warning.message}\n`;
+				}
 			}
 
 			text += `\n${theme.bold("System prompt")} ${breakdown.system.total.toLocaleString()}\n`;

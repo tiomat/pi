@@ -28,6 +28,58 @@ export interface ContextBreakdown {
 
 const LARGEST_COUNT = 5;
 
+/** Soft limits for always-on context: warn in /context, never truncate. */
+export interface ContextSizeLimits {
+	maxContextFileLines: number;
+	maxContextFileBytes: number;
+	maxSkillsShare: number;
+}
+
+const DEFAULT_SIZE_LIMITS: ContextSizeLimits = {
+	maxContextFileLines: 200,
+	maxContextFileBytes: 16 * 1024,
+	maxSkillsShare: 0.02,
+};
+
+export interface ContextWarning {
+	/** File path or prompt section the warning is about. */
+	source: string;
+	message: string;
+}
+
+/**
+ * Warn about always-on sources that grew past their soft limits: one context file over
+ * 200 lines or 16 KB, or the skills catalog over 2% of the context window. Nothing is
+ * truncated; the point is to make the cost visible in /context.
+ */
+export function contextSizeWarnings(input: {
+	breakdown: ContextBreakdown;
+	contextFiles: ReadonlyArray<{ path: string; content: string }>;
+	contextWindow: number;
+	limits?: Partial<ContextSizeLimits>;
+}): ContextWarning[] {
+	const limits = { ...DEFAULT_SIZE_LIMITS, ...input.limits };
+	const warnings: ContextWarning[] = [];
+	for (const file of input.contextFiles) {
+		const lines = file.content.split("\n").length;
+		const bytes = new TextEncoder().encode(file.content).length;
+		if (lines > limits.maxContextFileLines || bytes > limits.maxContextFileBytes) {
+			warnings.push({
+				source: file.path,
+				message: `${lines.toLocaleString()} lines, ${(bytes / 1024).toFixed(1)} KB; soft limit ${limits.maxContextFileLines} lines / ${(limits.maxContextFileBytes / 1024).toFixed(0)} KB`,
+			});
+		}
+	}
+	const skills = input.breakdown.system.sections.find((section) => section.name === "skills")?.tokens ?? 0;
+	if (input.contextWindow > 0 && skills > input.contextWindow * limits.maxSkillsShare) {
+		warnings.push({
+			source: "skills",
+			message: `${skills.toLocaleString()} tokens, ${((skills / input.contextWindow) * 100).toFixed(1)}% of the window; soft limit ${(limits.maxSkillsShare * 100).toFixed(0)}%`,
+		});
+	}
+	return warnings;
+}
+
 /** Same chars/4 heuristic the compaction code uses for prompt sections. */
 function textTokens(text: string): number {
 	return Math.ceil(text.length / 4);
