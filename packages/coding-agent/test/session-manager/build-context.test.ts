@@ -4,6 +4,7 @@ import {
 	buildContextEntries,
 	buildSessionContext,
 	type CompactionEntry,
+	type ContextResetEntry,
 	type CustomEntry,
 	type ModelChangeEntry,
 	type SessionEntry,
@@ -52,6 +53,10 @@ function compaction(id: string, parentId: string | null, summary: string, firstK
 
 function branchSummary(id: string, parentId: string | null, summary: string, fromId: string): BranchSummaryEntry {
 	return { type: "branch_summary", id, parentId, timestamp: "2025-01-01T00:00:00Z", summary, fromId };
+}
+
+function contextReset(id: string, parentId: string | null, reason?: string): ContextResetEntry {
+	return { type: "context_reset", id, parentId, timestamp: "2025-01-01T00:00:00Z", ...(reason ? { reason } : {}) };
 }
 
 function custom(id: string, parentId: string | null, customType: string, data?: unknown): CustomEntry {
@@ -205,6 +210,24 @@ describe("buildSessionContext", () => {
 			const ctx = buildSessionContext(entries);
 			expect(ctx.thinkingLevel).toBe("high");
 			expect(ctx.messages.map((message) => message.role)).toEqual(["compactionSummary", "user"]);
+		});
+
+		it("starts context after the latest reset and still reads settings from the full path", () => {
+			const entries: SessionEntry[] = [
+				msg("1", null, "user", "first"),
+				thinkingLevel("2", "1", "high"),
+				msg("3", "2", "assistant", "response1"),
+				compaction("4", "3", "Old summary", "1"),
+				msg("5", "4", "user", "second"),
+				contextReset("6", "5", "start over"),
+				msg("7", "6", "user", "third"),
+				msg("8", "7", "assistant", "response2"),
+			];
+
+			expect(buildContextEntries(entries).map((entry) => entry.id)).toEqual(["6", "7", "8"]);
+			const ctx = buildSessionContext(entries);
+			expect(ctx.thinkingLevel).toBe("high");
+			expect(ctx.messages.map((message) => message.role)).toEqual(["user", "assistant"]);
 		});
 
 		it("handles more entries after compaction than fit in the call stack", () => {

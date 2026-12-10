@@ -1569,6 +1569,17 @@ export class AgentSession {
 	}
 
 	/**
+	 * Hide every earlier message from future model context without summarizing them. The raw
+	 * history stays in the session file and exports, and `/tree` can return to it.
+	 */
+	resetContext(reason?: string): void {
+		const entryId = this.sessionManager.appendContextReset(reason);
+		const entry = this.sessionManager.getEntry(entryId);
+		if (entry) this._emit({ type: "entry_appended", entry });
+		this._refreshFinalizedContext();
+	}
+
+	/**
 	 * Persistently omit one model-visible message from future model context. The entry stays in
 	 * raw history and exports; only the projection drops it. Returns whether a new edit was written.
 	 */
@@ -3286,7 +3297,7 @@ export class AgentSession {
 			.at(-1);
 		const assistantRetainedForExplicitRecovery =
 			assistantEntryId === undefined ||
-			(!entriesAfterAssistant.some((entry) => entry.type === "compaction") &&
+			(!entriesAfterAssistant.some((entry) => entry.type === "compaction" || entry.type === "context_reset") &&
 				latestAssistantEdit?.replacement !== null);
 		const assistantUsageMatchesProjection = assistantIsProjected && !hasPostAssistantContextEdit;
 		const explicitOverflow = assistantMessage.stopReason === "error" && isContextOverflow(assistantMessage);

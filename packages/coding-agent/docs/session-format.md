@@ -146,6 +146,16 @@ Append-only edit of one earlier context-producing entry. It changes only future 
 
 Targets may be user, assistant, tool-result, or custom-message entries. `replacement: null` omits the target from model context. A non-null `replacement` replaces only the target message content. String replacements for assistant and tool-result entries are normalized to one text block because those roles require content arrays. If several edits target the same entry, the latest edit on the active branch wins. Edits are branch-relative: navigating to a point before the edit reveals the target's original contribution again.
 
+### ContextResetEntry
+
+Boundary written by `/clear`. It hides every earlier entry's messages from model context without storing a summary and without a model call.
+
+```json
+{"type":"context_reset","id":"h7i8j9k0","parentId":"g6h7i8j9","timestamp":"2024-12-03T14:12:00.000Z","reason":"cleared by /clear"}
+```
+
+The latest `context_reset` on the active branch wins: entries before it contribute no messages, including an earlier compaction's summary. Model and thinking-level settings are still read from the full branch, and raw history, tree navigation, and exports are unchanged. `reason` is optional and shown in the session tree.
+
 ### BranchSummaryEntry
 
 Created when switching branches via `/tree` with an LLM generated summary of the left branch up to the common ancestor. Captures context from the abandoned path.
@@ -243,6 +253,7 @@ Entries normally form one tree, but navigation APIs can create multiple roots:
    - `branch_summary` -> `branchSummary`
    - `custom_message` -> `CustomMessage`
    - `context_edit` -> no context message of its own
+   - `context_reset` -> no context message of its own; entries before the latest reset are skipped
    - `usage` and `custom` -> no context message
 
 The compaction summary replaces entries before `firstKeptEntryId`. Pre-compaction system messages are folded into the complete checkpoint rather than replayed from the retained range. Retained non-system entries and all entries after the compaction remain available to the LLM.

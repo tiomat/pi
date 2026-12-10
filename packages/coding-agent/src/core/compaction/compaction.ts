@@ -245,7 +245,7 @@ export function estimateProjectedContextTokens(
 		let latestInvalidatingEntryIndex = -1;
 		for (let i = branchEntries.length - 1; i >= 0; i--) {
 			const entry = branchEntries[i];
-			if (entry.type === "context_edit" || entry.type === "compaction") {
+			if (entry.type === "context_edit" || entry.type === "context_reset" || entry.type === "compaction") {
 				latestInvalidatingEntryIndex = i;
 				break;
 			}

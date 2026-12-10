@@ -59,6 +59,8 @@ Run `/compact` to compact manually. You can add instructions when the summary sh
 
 Run `/drop` to list the last 20 model-visible messages with their estimated tokens and a one-line preview, then `/drop <index>` to persistently omit one message from future model context. The message stays in the session file and in exports; a `context_edit` entry only changes what the model sees. System messages are not listed and cannot be dropped.
 
+Run `/clear` to hide every earlier message from future model context at once, without a summary and without a model call. It appends a `context_reset` boundary: the session file keeps the full history, `/tree` can navigate back to it, and the system prompt, tools, model, and thinking level stay as they are. Use it when you want a fresh context for the same task; use `/compact` when you want the earlier work summarized, and `/new` when you want a separate session.
+
 Compaction can fail if the provider is unavailable or cannot accept the summarization request. Correct the provider problem and run `/compact` again. Disabling automatic compaction does not disable the manual command.
 
 See [Compaction Reference](compaction.md) for thresholds, retained boundaries, branch-summary behavior, and extension hooks.

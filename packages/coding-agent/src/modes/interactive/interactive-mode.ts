@@ -3354,7 +3354,7 @@ export class InteractiveMode {
 		);
 		this.defaultEditor.onAction("app.message.followUp", () => this.handleFollowUp());
 		this.defaultEditor.onAction("app.message.dequeue", () => this.handleDequeue());
-		this.defaultEditor.onAction("app.session.new", () => this.handleClearCommand());
+		this.defaultEditor.onAction("app.session.new", () => this.handleNewSessionCommand());
 		this.defaultEditor.onAction("app.session.tree", () => this.showTreeSelector());
 		this.defaultEditor.onAction("app.session.fork", () => this.showUserMessageSelector());
 		this.defaultEditor.onAction("app.session.resume", () => this.showSessionSelector());
@@ -3516,6 +3516,11 @@ export class InteractiveMode {
 				this.editor.setText("");
 				return;
 			}
+			if (text === "/clear") {
+				this.handleClearCommand();
+				this.editor.setText("");
+				return;
+			}
 			if (text === "/changelog") {
 				this.handleChangelogCommand();
 				this.editor.setText("");
@@ -3559,7 +3564,7 @@ export class InteractiveMode {
 			}
 			if (text === "/new") {
 				this.editor.setText("");
-				await this.handleClearCommand();
+				await this.handleNewSessionCommand();
 				return;
 			}
 			if (text === "/compact" || text.startsWith("/compact ")) {
@@ -7325,6 +7330,16 @@ export class InteractiveMode {
 		this.ui.requestRender();
 	}
 
+	private handleClearCommand(): void {
+		const before = this.session.messages.length;
+		this.session.resetContext("cleared by /clear");
+		const render = (): string =>
+			`${theme.bold("Context cleared")}\n${theme.fg("dim", `${before} messages are no longer sent to the model. The session file keeps them and /tree can return to them.`)}`;
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(new ThemedText(render, 1, 0));
+		this.ui.requestRender();
+	}
+
 	private handleChangelogCommand(): void {
 		const changelogPath = getChangelogPath();
 		const allEntries = parseChangelog(changelogPath);
@@ -7479,7 +7494,7 @@ export class InteractiveMode {
 		this.ui.requestRender();
 	}
 
-	private async handleClearCommand(): Promise<void> {
+	private async handleNewSessionCommand(): Promise<void> {
 		this.clearStatusIndicator();
 		try {
 			const result = await this.runtimeHost.newSession();

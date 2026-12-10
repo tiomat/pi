@@ -179,6 +179,16 @@ export interface ContextEditEntry extends SessionEntryBase {
 	replacement: { content: ContextEditableContent } | null;
 }
 
+/**
+ * Boundary that hides every earlier entry's messages from model context without summarizing
+ * them. Settings (model, thinking level) still come from the whole branch; raw history stays.
+ */
+export interface ContextResetEntry extends SessionEntryBase {
+	type: "context_reset";
+	/** Optional human-readable reason, shown in the tree. */
+	reason?: string;
+}
+
 /** Session entry - has id/parentId for tree structure (returned by "read" methods in SessionManager) */
 export type SessionEntry =
 	| SessionMessageEntry
@@ -190,6 +200,7 @@ export type SessionEntry =
 	| CustomEntry
 	| CustomMessageEntry
 	| ContextEditEntry
+	| ContextResetEntry
 	| LabelEntry
 	| SessionInfoEntry;
 
@@ -479,27 +490,37 @@ export function buildContextEntries(
 	byId?: Map<string, SessionEntry>,
 ): SessionEntry[] {
 	const path = buildSessionPath(entries, leafId, byId);
+	// A context reset is the newest boundary: nothing before it contributes messages, not even
+	// an earlier compaction's summary.
+	let scopedStart = 0;
+	for (let i = path.length - 1; i >= 0; i--) {
+		if (path[i].type === "context_reset") {
+			scopedStart = i;
+			break;
+		}
+	}
+	const scopedPath = scopedStart > 0 ? path.slice(scopedStart) : path;
 	let compaction: CompactionEntry | null = null;
 
-	for (const entry of path) {
+	for (const entry of scopedPath) {
 		if (entry.type === "compaction") {
 			compaction = entry;
 		}
 	}
 
 	if (!compaction) {
-		return path;
+		return scopedPath;
 	}
 
-	const compactionIdx = path.findIndex((entry) => entry.id === compaction.id);
+	const compactionIdx = scopedPath.findIndex((entry) => entry.id === compaction.id);
 	if (compactionIdx < 0) {
-		return path;
+		return scopedPath;
 	}
 
 	const contextEntries: SessionEntry[] = [compaction];
 	let foundFirstKept = false;
 	for (let i = 0; i < compactionIdx; i++) {
-		const entry = path[i];
+		const entry = scopedPath[i];
 		if (entry.id === compaction.firstKeptEntryId) {
 			foundFirstKept = true;
 		}
@@ -507,8 +528,8 @@ export function buildContextEntries(
 			contextEntries.push(entry);
 		}
 	}
-	for (let i = compactionIdx + 1; i < path.length; i++) {
-		contextEntries.push(path[i]);
+	for (let i = compactionIdx + 1; i < scopedPath.length; i++) {
+		contextEntries.push(scopedPath[i]);
 	}
 	return contextEntries;
 }
@@ -1431,6 +1452,22 @@ export class SessionManager {
 			timestamp: new Date().toISOString(),
 			targetId,
 			replacement: normalizedReplacement,
+		};
+		this._appendEntry(entry);
+		return entry.id;
+	}
+
+	/**
+	 * Append a boundary that hides every earlier message from model context. Unlike compaction
+	 * it writes no summary and costs no model call; the raw history stays in the session file.
+	 */
+	appendContextReset(reason?: string): string {
+		const entry: ContextResetEntry = {
+			type: "context_reset",
+			id: generateId(this.byId),
+			parentId: this.leafId,
+			timestamp: new Date().toISOString(),
+			...(reason ? { reason } : {}),
 		};
 		this._appendEntry(entry);
 		return entry.id;
