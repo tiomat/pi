@@ -124,6 +124,7 @@ describe("summarizeSessionEntries", () => {
 			total: 915,
 		});
 		expect(stats.cost).toBeCloseTo(0.033);
+		expect(stats.cacheHitRate).toBeCloseTo(550 / 860);
 		expect(stats.compactions).toBe(1);
 		expect(stats.branchSummaries).toBe(0);
 		expect(stats.contextEdits).toBe(1);
@@ -137,8 +138,8 @@ describe("summarizeSessionEntries", () => {
 		const stats = summarizeSessionEntries(entries);
 
 		expect(stats.models).toEqual([
-			{ model: "Tools/summaries", tokens: 245, cost: expect.closeTo(0.021, 5) },
-			{ model: "test/test-model", tokens: 670, cost: expect.closeTo(0.012, 5) },
+			{ model: "Tools/summaries", tokens: 245, cost: expect.closeTo(0.021, 5), cacheHitRate: 0 },
+			{ model: "test/test-model", tokens: 670, cost: expect.closeTo(0.012, 5), cacheHitRate: 550 / 650 },
 		]);
 	});
 });

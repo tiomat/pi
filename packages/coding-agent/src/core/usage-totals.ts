@@ -60,6 +60,13 @@ export interface UsageCostBreakdownEntry {
 	key: string;
 	cost: number;
 	tokens: number;
+	cacheHitRate: number;
+}
+
+/** Share of prompt tokens served from cache; 0 when the provider reported no prompt tokens. */
+export function computeCacheHitRate(totals: Pick<UsageTotals, "input" | "cacheRead" | "cacheWrite">): number {
+	const promptTokens = totals.input + totals.cacheRead + totals.cacheWrite;
+	return promptTokens > 0 ? totals.cacheRead / promptTokens : 0;
 }
 
 /** Group model-attributed usage by model and all other usage into a separate bucket. */
@@ -96,6 +103,7 @@ export function getUsageCostBreakdown(entries: SessionEntry[]): UsageCostBreakdo
 		key,
 		cost: totals.cost,
 		tokens: totals.input + totals.output + totals.cacheRead + totals.cacheWrite,
+		cacheHitRate: computeCacheHitRate(totals),
 	}))
 		.filter((entry) => entry.cost > 0 || entry.tokens > 0)
 		.sort((a, b) => b.cost - a.cost);

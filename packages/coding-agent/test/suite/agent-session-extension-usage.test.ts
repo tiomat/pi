@@ -50,6 +50,7 @@ describe("pi.appendUsage", () => {
 			key: "subagent-provider/subagent-model",
 			cost: 1,
 			tokens: 100,
+			cacheHitRate: 30 / 80,
 		});
 	});
 });

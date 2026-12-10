@@ -123,7 +123,9 @@ pi sessions stats <id|path> --json
 `list` accepts `--all`, `--json`, `--limit N`, and `--session-dir DIR`; `stats` accepts
 a session ID or unique ID prefix, a JSONL path, `--json`, and `--session-dir DIR`.
 Statistics cover the whole file, including abandoned branches, the same way session cost
-totals do.
+totals do. Token statistics also report the cache hit rate: cache reads divided by all
+prompt tokens (uncached input, cache reads and cache writes), both overall and per model.
+`--json` exposes it as `cacheHitRate` (0–1); a session without cache activity reports 0.
 
 <a id="tool-options"></a>
 

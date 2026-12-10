@@ -13,7 +13,12 @@ import {
 	type SessionInfo,
 	SessionManager,
 } from "../core/session-manager.ts";
-import { addUsageToTotals, createUsageTotals, getUsageCostBreakdown } from "../core/usage-totals.ts";
+import {
+	addUsageToTotals,
+	computeCacheHitRate,
+	createUsageTotals,
+	getUsageCostBreakdown,
+} from "../core/usage-totals.ts";
 
 export interface SessionsCommandOptions {
 	cwd: string;
@@ -40,13 +45,14 @@ export interface SessionFileStats {
 	toolResults: number;
 	toolCalls: ToolCallStat[];
 	tokens: { input: number; output: number; cacheRead: number; cacheWrite: number; total: number };
+	cacheHitRate: number;
 	cost: number;
 	compactions: number;
 	branchSummaries: number;
 	contextEdits: number;
 	thinkingChanges: number;
 	modelChanges: string[];
-	models: Array<{ model: string; tokens: number; cost: number }>;
+	models: Array<{ model: string; tokens: number; cost: number; cacheHitRate: number }>;
 	startedAt: string | null;
 	endedAt: string | null;
 }
@@ -134,6 +140,7 @@ export function summarizeSessionEntries(entries: FileEntry[]): SessionFileStats 
 			cacheWrite: totals.cacheWrite,
 			total: totals.input + totals.output + totals.cacheRead + totals.cacheWrite,
 		},
+		cacheHitRate: computeCacheHitRate(totals),
 		cost: totals.cost,
 		compactions,
 		branchSummaries,
@@ -144,6 +151,7 @@ export function summarizeSessionEntries(entries: FileEntry[]): SessionFileStats 
 			model: entry.key,
 			tokens: entry.tokens,
 			cost: entry.cost,
+			cacheHitRate: entry.cacheHitRate,
 		})),
 		startedAt: first === null ? null : new Date(first).toISOString(),
 		endedAt: last === null ? null : new Date(last).toISOString(),
@@ -301,6 +309,7 @@ function formatSessionStats(
 		"Tokens",
 		`input ${formatTokens(stats.tokens.input)}, output ${formatTokens(stats.tokens.output)}, cache read ${formatTokens(stats.tokens.cacheRead)}, cache write ${formatTokens(stats.tokens.cacheWrite)}, total ${formatTokens(stats.tokens.total)}`,
 	);
+	row("Cache hit", `${(stats.cacheHitRate * 100).toFixed(1)}%`);
 	row("Cost", `$${stats.cost.toFixed(4)}`);
 	row(
 		"Compactions",
@@ -310,7 +319,10 @@ function formatSessionStats(
 		"Models",
 		stats.models.length > 0
 			? stats.models
-					.map((model) => `${model.model} (${formatTokens(model.tokens)} tokens, $${model.cost.toFixed(4)})`)
+					.map(
+						(model) =>
+							`${model.model} (${formatTokens(model.tokens)} tokens, $${model.cost.toFixed(4)}, ${(model.cacheHitRate * 100).toFixed(0)}% cached)`,
+					)
 					.join(", ")
 			: "none",
 	);

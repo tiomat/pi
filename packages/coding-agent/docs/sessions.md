@@ -29,7 +29,7 @@ If a session's working directory no longer exists, for example after the project
 
 Other modes exit with an error.
 
-Use `/name` or `--name` to assign a recognizable session name. Run `/session` to verify the current session file, ID, message count, token usage, and cost. From the shell, `pi sessions list` and `pi sessions stats` inspect stored sessions without opening one; see [Command Line](cli.md#sessions).
+Use `/name` or `--name` to assign a recognizable session name. Run `/session` to verify the current session file, ID, message count, token usage, and cost. From the shell, `pi sessions list` and `pi sessions stats` inspect stored sessions without opening one; `stats` also reports the cache hit rate, the cheapest single signal of how much of the prompt was served from the provider cache. See [Command Line](cli.md#sessions).
 
 The session picker lets you search, rename, and delete sessions. It can also show paths, change sorting, and limit results to named sessions. See [Keybindings](keybindings.md#sessions) for its shortcuts.
 

@@ -234,7 +234,7 @@ describe("AgentSession.getSessionStats", () => {
 			expect(stats.totalMessages).toBe(0);
 			expect(sessionManager.buildSessionContext().messages).toEqual([]);
 			expect(getUsageCostBreakdown(sessionManager.getEntries())).toEqual([
-				{ key: `anthropic/${model.id}`, cost: 0.01, tokens: 100 },
+				{ key: `anthropic/${model.id}`, cost: 0.01, tokens: 100, cacheHitRate: 97 / 99 },
 			]);
 		} finally {
 			session.dispose();
@@ -285,8 +285,8 @@ describe("AgentSession.getSessionStats", () => {
 		});
 
 		expect(getUsageCostBreakdown(sessionManager.getEntries())).toEqual([
-			{ key: "Tools/summaries", cost: 6, tokens: 300 },
-			{ key: `${model.provider}/${model.id}`, cost: 0.5, tokens: 100 },
+			{ key: "Tools/summaries", cost: 6, tokens: 300, cacheHitRate: 0 },
+			{ key: `${model.provider}/${model.id}`, cost: 0.5, tokens: 100, cacheHitRate: 0 },
 		]);
 	});
 
