@@ -65,6 +65,19 @@ PI_PROVIDER=anthropic PI_MODEL=claude-opus-5-5 npx vitest run --config vitest.ev
   evals/codemode-tools.eval.ts --reporter=json --outputFile=/tmp/loadouts.json
 ```
 
+## Ablate a prompt
+
+`scripts/ablate-prompt.ts` runs one task with several `--append-system-prompt` variants and compares pass rate, prompt tokens and cache hit rate. A variant is `name` or `name=path`; a run passes when pi exits 0 and the final answer contains `--expect`.
+
+```bash
+npm run ablate -w packages/evals -- \
+  --task "Reply with exactly: ABLATION_OK" --expect ABLATION_OK \
+  --variant base --variant terse=prompts/terse.md --runs 3 \
+  --model opencode-go/deepseek-v4.1-flash
+```
+
+It uses the real agent directory (provider auth from `~/.pi/agent`) and a temporary workspace per run; `--json` prints every run and the summaries.
+
 ## Run documentation comparisons
 
 From the repository root:

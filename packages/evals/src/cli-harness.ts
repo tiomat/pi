@@ -69,7 +69,7 @@ function isolatedEnvironment(home: string, agentDir: string): NodeJS.ProcessEnv 
 	return environment;
 }
 
-function runCli(
+export function runPiCliProcess(
 	args: readonly string[],
 	cwd: string,
 	environment: NodeJS.ProcessEnv,
@@ -118,7 +118,7 @@ export function createPiCliHarness(options: { name?: string } = {}): Harness<PiC
 			try {
 				await Promise.all([mkdir(workspace), mkdir(agentDir, { recursive: true })]);
 				await seedWorkspace(input, workspace);
-				const result = await runCli(input.args, workspace, isolatedEnvironment(home, agentDir), signal);
+				const result = await runPiCliProcess(input.args, workspace, isolatedEnvironment(home, agentDir), signal);
 				setArtifact("cli", { args: [...input.args], exitCode: result.exitCode });
 				return {
 					output: result,
