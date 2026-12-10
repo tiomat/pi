@@ -42,7 +42,7 @@ npx vitest run --config vitest.evals.config.ts --project host \
   evals/inspection.eval.ts
 ```
 
-`evals/inspection.eval.ts` is deterministic and needs no provider credentials. It runs the CLI from source with an isolated home and workspace, checks `--print-system-prompt` against a fixture `AGENTS.md`, and runs `pi sessions list --json` and `pi sessions stats --json` against `evals/fixtures/inspection/session.jsonl`. `/prompt` and `/context` are interactive-only; a non-interactive eval cannot drive the TUI, so the suite covers the reachable inspection surface: `--print-system-prompt` for the prompt sections and addendum, and `pi sessions` for stored sessions.
+`evals/inspection.eval.ts` is deterministic and needs no provider credentials. It runs the CLI from source with an isolated home and workspace, checks `--print-system-prompt` against a fixture `AGENTS.md`, checks that the always-on prompt stays within its token budget with and without project context and skills, and runs `pi sessions list --json` and `pi sessions stats --json` against `evals/fixtures/inspection/session.jsonl`. `/prompt` and `/context` are interactive-only; a non-interactive eval cannot drive the TUI, so the suite covers the reachable inspection surface: `--print-system-prompt` for the prompt sections and addendum, and `pi sessions` for stored sessions.
 
 On this machine the model-driven suites run with a model from the runtime store, e.g.
 `PI_PROVIDER=opencode-go PI_MODEL=deepseek-v4.1-flash npm run eval:host -w packages/evals`

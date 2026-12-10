@@ -44,6 +44,36 @@ describeEval("Inspect prompt and sessions", { harness }, (it) => {
 		expect(result.output.stdout).toContain("<addendum>\nINSPECTION_ADDENDUM_MARKER\n</addendum>");
 	});
 
+	it("keeps the always-on prompt within its budget", async ({ run }) => {
+		const base = await run({ args: ["--print-system-prompt", "--no-session"] });
+		expect(base.output.exitCode).toBe(0);
+		expect(Math.ceil(base.output.stdout.length / 4)).toBeLessThanOrEqual(8000);
+
+		const skill = (name: string) =>
+			`---\nname: ${name}\ndescription: Fixture skill ${name}.\n---\n\nDo ${name}.\n`;
+		const withContext = await run({
+			args: [
+				"--print-system-prompt",
+				"--no-session",
+				"--skill",
+				"skills/alpha/SKILL.md",
+				"--skill",
+				"skills/beta/SKILL.md",
+			],
+			files: {
+				"AGENTS.md": agentsMd,
+				"skills/alpha/SKILL.md": skill("alpha"),
+				"skills/beta/SKILL.md": skill("beta"),
+			},
+		});
+
+		expect(withContext.output.exitCode).toBe(0);
+		expect(withContext.output.stdout).toContain("<skills>");
+		expect(withContext.output.stdout).toContain("<name>alpha</name>");
+		expect(withContext.output.stdout).toContain("<name>beta</name>");
+		expect(Math.ceil(withContext.output.stdout.length / 4)).toBeLessThanOrEqual(12000);
+	});
+
 	it("lists a stored session with pi sessions list --json", async ({ run }) => {
 		const result = await run(sessionInput(["sessions", "list", "--all", "--json", "--session-dir", "sessions"]));
 
