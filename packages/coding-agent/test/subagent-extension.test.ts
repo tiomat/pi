@@ -7,7 +7,7 @@ import { fauxAssistantMessage, fauxToolCall, type Message } from "@earendil-work
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import subagentExtension from "../examples/extensions/subagent/index.ts";
 import { CONFIG_DIR_NAME } from "../src/config.ts";
-import type { ExtensionAPI, ExtensionToolContext, ToolDefinition } from "../src/core/extensions/index.ts";
+import type { ExtensionAPI, ExtensionToolContext, ToolDefinition, UsageRecord } from "../src/core/extensions/index.ts";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES } from "../src/core/tools/truncate.ts";
 import { createHarness, type Harness } from "./suite/harness.ts";
 
@@ -98,10 +98,11 @@ function finalAssistantText(result: AgentToolResult<unknown>, resultIndex = 0): 
 	return "";
 }
 
-function createTool(): ToolDefinition {
+function createTool(overrides: { appendUsage?: (record: UsageRecord) => void } = {}): ToolDefinition {
 	let registered: ToolDefinition | undefined;
 	const api = {
 		on: vi.fn(),
+		appendUsage: overrides.appendUsage ?? vi.fn(),
 		registerTool(tool: ToolDefinition) {
 			registered = tool;
 		},
@@ -487,6 +488,48 @@ describe("subagent example extension", () => {
 			const childArgv = JSON.parse(readFileSync(argvFile, "utf8")) as string[];
 			expect(childArgv.slice(1)).not.toContain(virtualScript);
 			expect(childArgv[1]).toBe(SUBAGENT_FIXTURE_PATH);
+		});
+	});
+
+	describe("child invocation", () => {
+		it("uses the agent prompt as the whole system prompt and isolates the child", async () => {
+			const project = join(tempDir, "isolated-child");
+			mkdirSync(project);
+			createProjectAgent(project, "worker", { body: "You are a worker." });
+			const argvFile = join(tempDir, "isolated-child-argv.json");
+
+			await executeSubagent(singleTask(fixtureScenario.recordArgv(argvFile), { cwd: project }), {
+				context: createContext(project),
+			});
+
+			const argv = JSON.parse(readFileSync(argvFile, "utf8")) as string[];
+			expect(argv).toContain("--system-prompt");
+			expect(argv).not.toContain("--append-system-prompt");
+			expect(argv).toContain("--no-context-files");
+			expect(argv).toContain("--no-skills");
+		});
+
+		it("records child usage in the parent session", async () => {
+			const appendUsage = vi.fn();
+			tool = createTool({ appendUsage });
+
+			await executeSubagent(singleTask("usage"));
+
+			expect(appendUsage).toHaveBeenCalledOnce();
+			expect(appendUsage).toHaveBeenCalledWith({
+				kind: "subagent",
+				provider: "fixture",
+				model: "test/dispatch-alias",
+				usage: {
+					input: 10,
+					output: 5,
+					cacheRead: 30,
+					cacheWrite: 40,
+					totalTokens: 85,
+					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 1 },
+				},
+				note: "worker",
+			});
 		});
 	});
 

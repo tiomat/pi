@@ -4,11 +4,11 @@ Delegate tasks to specialized subagents with isolated context windows.
 
 ## Features
 
-- **Isolated context**: Each subagent runs in a separate `pi` process
+- **Isolated context**: Each subagent runs in a separate `pi` process with the agent's prompt as its whole system prompt (`--system-prompt`) and without the project's context files or skills (`--no-context-files`, `--no-skills`)
 - **Streaming output**: See tool calls and progress as they happen
 - **Parallel streaming**: All parallel tasks stream updates simultaneously
 - **Markdown rendering**: Final output rendered with proper formatting (expanded view)
-- **Usage display**: Shows turns, tokens, cost, and context usage inside each subagent result
+- **Usage display and accounting**: Shows turns, tokens, cost, and context usage inside each subagent result, and records the child's usage in the parent session with `pi.appendUsage`
 - **Abort support**: Ctrl+C propagates to kill subagent processes
 
 ## Structure

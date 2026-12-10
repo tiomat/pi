@@ -29,6 +29,7 @@ import {
 	getMarkdownTheme,
 	type JsonAgentSessionEvent,
 	truncateHead,
+	type UsageRecord,
 	withFileMutationQueue,
 } from "@earendil-works/pi-coding-agent";
 import { Container, Markdown, Spacer, Text } from "@earendil-works/pi-tui";
@@ -368,6 +369,7 @@ async function runSingleAgent(
 	signal: AbortSignal | undefined,
 	onUpdate: OnUpdateCallback | undefined,
 	makeDetails: (results: SingleResult[]) => SubagentDetails,
+	appendUsage: (record: UsageRecord) => void,
 ): Promise<SingleResult> {
 	if (signal?.aborted) {
 		return createUnstartedResult(agentName, task, step, "aborted", "Subagent was aborted before starting");
@@ -386,7 +388,7 @@ async function runSingleAgent(
 		);
 	}
 
-	const args: string[] = ["--mode", "json", "-p", "--no-session"];
+	const args: string[] = ["--mode", "json", "-p", "--no-session", "--no-context-files", "--no-skills"];
 	const inheritsDispatchConfig = !agent.model;
 	const model = agent.model ?? dispatchDefaults.model;
 	if (model) args.push("--model", model);
@@ -422,7 +424,7 @@ async function runSingleAgent(
 			const tmp = await writePromptToTempFile(agent.name, agent.systemPrompt);
 			tmpPromptDir = tmp.dir;
 			tmpPromptPath = tmp.filePath;
-			args.push("--append-system-prompt", tmpPromptPath);
+			args.push("--system-prompt", tmpPromptPath);
 		}
 
 		if (signal?.aborted) {
@@ -434,6 +436,8 @@ async function runSingleAgent(
 		args.push(`Task: ${task}`);
 		emitUpdate();
 		let wasAborted = false;
+		let childProvider: string | undefined;
+		let childModel: string | undefined;
 		const outcome = await new Promise<ProcessOutcome>((resolve) => {
 			const invocation = getPiInvocation(args);
 			let settled = false;
@@ -470,6 +474,8 @@ async function runSingleAgent(
 					currentResult.usage.cost += message.usage.cost.total;
 					currentResult.usage.contextTokens = message.usage.totalTokens;
 					if (!currentResult.model) currentResult.model = message.model;
+					childProvider ??= message.provider;
+					childModel ??= message.responseModel ?? message.model;
 					currentResult.stopReason = message.stopReason;
 					currentResult.errorMessage = message.errorMessage;
 				}
@@ -558,6 +564,24 @@ async function runSingleAgent(
 		} else {
 			currentResult.status = "completed";
 		}
+		const promptTokens = currentResult.usage.input + currentResult.usage.cacheRead + currentResult.usage.cacheWrite;
+		if (childProvider && childModel && (promptTokens > 0 || currentResult.usage.output > 0)) {
+			appendUsage({
+				kind: "subagent",
+				provider: childProvider,
+				model: childModel,
+				usage: {
+					input: currentResult.usage.input,
+					output: currentResult.usage.output,
+					cacheRead: currentResult.usage.cacheRead,
+					cacheWrite: currentResult.usage.cacheWrite,
+					totalTokens: promptTokens + currentResult.usage.output,
+					// The child aggregates only the cost total; the per-part split stays at zero.
+					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: currentResult.usage.cost },
+				},
+				note: agentName,
+			});
+		}
 		return currentResult;
 	} finally {
 		if (tmpPromptPath) {
@@ -631,6 +655,7 @@ export default function (pi: ExtensionAPI) {
 				model: ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined,
 				thinkingLevel: ctx.thinkingLevel,
 			};
+			const appendUsage = (record: UsageRecord) => pi.appendUsage(record);
 			const discovery = discoverAgents(ctx.cwd, agentScope);
 			const agents = discovery.agents;
 			const confirmProjectAgents = params.confirmProjectAgents ?? true;
@@ -736,6 +761,7 @@ export default function (pi: ExtensionAPI) {
 						signal,
 						chainUpdate,
 						makeDetails("chain"),
+						appendUsage,
 					);
 					results.push(result);
 
@@ -827,6 +853,7 @@ export default function (pi: ExtensionAPI) {
 							}
 						},
 						makeDetails("parallel"),
+						appendUsage,
 					);
 					allResults[index] = result;
 					emitParallelUpdate();
@@ -863,6 +890,7 @@ export default function (pi: ExtensionAPI) {
 					signal,
 					onUpdate,
 					makeDetails("single"),
+					appendUsage,
 				);
 				const isError = isFailedResult(result);
 				if (isError) {

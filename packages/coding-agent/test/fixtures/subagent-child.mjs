@@ -66,6 +66,19 @@ if (task.startsWith("record-argv:")) {
 	if (task === "error") process.exitCode = 1;
 } else if (task.startsWith("large")) {
 	emitMessage(assistant(`${"x".repeat(60 * 1024)}\n${"line\n".repeat(2100)}`));
+} else if (task === "usage") {
+	emitMessage(
+		assistant("used", {
+			usage: {
+				input: 10,
+				output: 5,
+				cacheRead: 30,
+				cacheWrite: 40,
+				totalTokens: 85,
+				cost: { input: 0.1, output: 0.2, cacheRead: 0.3, cacheWrite: 0.4, total: 1 },
+			},
+		}),
+	);
 } else if (task.startsWith("ignore-sigterm:")) {
 	process.on("SIGTERM", () => {});
 	// The pid file tells the test to abort, so write it only once SIGTERM is ignored and the partial
