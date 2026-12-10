@@ -59,6 +59,19 @@ const ContextClearingSettingsSchema = Type.Object({
 			default: SETTINGS_DEFAULTS.contextClearing.keepRecentToolResults,
 		}),
 	),
+	batchTokens: Type.Optional(
+		nonNegativeSafeInteger({
+			description:
+				"Clear old tool results in one batch once their estimated tokens reach this threshold; 0 clears every candidate immediately.",
+			default: SETTINGS_DEFAULTS.contextClearing.batchTokens,
+		}),
+	),
+	minResults: Type.Optional(
+		positiveSafeInteger({
+			description: "Minimum number of old tool results in one batch.",
+			default: SETTINGS_DEFAULTS.contextClearing.minResults,
+		}),
+	),
 });
 
 const BranchSummarySettingsSchema = Type.Object({

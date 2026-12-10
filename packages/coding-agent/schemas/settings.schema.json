@@ -179,6 +179,20 @@
           "maximum": 9007199254740991,
           "description": "Most recent tool results kept in model context.",
           "default": 6
+        },
+        "batchTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Clear old tool results in one batch once their estimated tokens reach this threshold; 0 clears every candidate immediately.",
+          "default": 20000
+        },
+        "minResults": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "Minimum number of old tool results in one batch.",
+          "default": 1
         }
       }
     },

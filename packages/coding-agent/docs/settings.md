@@ -81,6 +81,8 @@ CLI tool options override this setting for one invocation. `--tools` with only `
 | `sessionShareDestination` | `"auto" \| "gist" \| "radius"` | `"auto"` | Destination used by `/share`. `auto` uses Radius when authenticated and otherwise creates a GitHub gist. `gist` always uses a gist. `radius` requires Radius authentication and never falls back to a gist. |
 | `contextClearing.enabled` | boolean | `false` | Persistently omit old tool results from model context before a request. |
 | `contextClearing.keepRecentToolResults` | number | `6` | Most recent tool results kept in model context when clearing is enabled. |
+| `contextClearing.batchTokens` | number | `20000` | Estimated tokens a batch of old tool results must reach before it is cleared; `0` clears every candidate immediately. |
+| `contextClearing.minResults` | number | `1` | Minimum number of old tool results in a cleared batch. |
 
 ### Compaction
 
@@ -103,7 +105,7 @@ See [Compaction Reference](compaction.md) for trigger, summarization, and valida
 
 ### Context clearing
 
-Context clearing is off by default. When `contextClearing.enabled` is true, Pi omits tool results older than the newest `contextClearing.keepRecentToolResults` results from model context before each request. `keepRecentToolResults` must be a positive safe integer. Omissions are persisted as `context_edit` entries, so a resumed session replays the same cleared context. Only tool results are cleared: user, assistant, system, and custom messages stay. A result is skipped when omitting it would leave an assistant tool call without a remaining result, so clearing never forces a provider to synthesize one. `pi sessions stats` counts the omissions as context edits. See [Compaction Reference](compaction.md#clearing-old-tool-results).
+Context clearing is off by default. When `contextClearing.enabled` is true, Pi omits tool results older than the newest `contextClearing.keepRecentToolResults` results from model context before each request. Candidates are collected until they reach `contextClearing.batchTokens` estimated tokens (default `20000`) and `contextClearing.minResults` results (default `1`), then cleared together in one batch, so the cached prompt prefix changes rarely instead of on every request; set `batchTokens` to `0` to clear every candidate immediately. `keepRecentToolResults` must be a positive safe integer, `batchTokens` a non-negative one, and `minResults` a positive one. Omissions are persisted as `context_edit` entries, so a resumed session replays the same cleared context. Only tool results are cleared: user, assistant, system, and custom messages stay. A result is skipped when omitting it would leave an assistant tool call without a remaining result, so clearing never forces a provider to synthesize one. `pi sessions stats` counts the omissions as context edits. See [Compaction Reference](compaction.md#clearing-old-tool-results).
 
 ### Branch summaries
 

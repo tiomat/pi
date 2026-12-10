@@ -18,6 +18,8 @@ export const SETTINGS_DEFAULTS = {
 	contextClearing: {
 		enabled: false,
 		keepRecentToolResults: 6,
+		batchTokens: 20000,
+		minResults: 1,
 	},
 	branchSummary: {
 		reserveTokens: 16384,

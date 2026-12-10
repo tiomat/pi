@@ -1055,6 +1055,7 @@ export class AgentSession {
 		const targetIds = selectToolResultsToClear(
 			this.sessionManager.buildSessionProjection().entries,
 			settings.keepRecentToolResults,
+			{ batchTokens: settings.batchTokens, minResults: settings.minResults },
 		);
 		if (targetIds.length === 0) return;
 		for (const targetId of targetIds) {

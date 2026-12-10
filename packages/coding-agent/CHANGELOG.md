@@ -20,6 +20,7 @@
 
 ### Changed
 
+- `contextClearing.batchTokens` and `contextClearing.minResults` clear old tool results in one batch once the batch is large enough, so the cached prompt prefix changes rarely instead of on every request; `batchTokens: 0` keeps the immediate behavior. See [settings.md](docs/settings.md)
 - The subagent example passes the agent's prompt as the child's whole system prompt, runs the child without project context files or skills, and records the child's usage in the parent session with `pi.appendUsage`
 - The `codemode` description is about a third as long, the same in every session, and tells the model to look up APIs with `api()` before first use. The tools scripts can call move to a `codemode` system prompt section, which names them and lists their namespaces one line each, including the namespaces of deferred tools; connected MCP servers are listed there with their summary instead of in `mcp_servers`. `codemode.inlineBudget` defaults to 0 (was 3000); tools that `"mode": "only"` hides from the model are still listed with their declarations and guidelines. See [Find tools](docs/codemode.md#find-tools)
 - With `codemode.mode` `on`, only declared tools that resolve to a value end their description with what a script call resolves to; tools that resolve to their text (`edit`, `write`, `grep`, ...) no longer say "resolves to a string" (about 13 tokens per tool)

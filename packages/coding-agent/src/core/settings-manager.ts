@@ -955,9 +955,29 @@ export class SettingsManager {
 				`Invalid contextClearing.keepRecentToolResults setting: ${String(keepRecentToolResults)}. Expected a positive safe integer.`,
 			);
 		}
+		const batchTokens = contextClearing?.batchTokens;
+		if (
+			batchTokens !== undefined &&
+			(typeof batchTokens !== "number" || !Number.isSafeInteger(batchTokens) || batchTokens < 0)
+		) {
+			throw new Error(
+				`Invalid contextClearing.batchTokens setting: ${String(batchTokens)}. Expected a non-negative safe integer.`,
+			);
+		}
+		const minResults = contextClearing?.minResults;
+		if (
+			minResults !== undefined &&
+			(typeof minResults !== "number" || !Number.isSafeInteger(minResults) || minResults < 1)
+		) {
+			throw new Error(
+				`Invalid contextClearing.minResults setting: ${String(minResults)}. Expected a positive safe integer.`,
+			);
+		}
 		return {
 			enabled: enabled ?? SETTINGS_DEFAULTS.contextClearing.enabled,
 			keepRecentToolResults: keepRecentToolResults ?? SETTINGS_DEFAULTS.contextClearing.keepRecentToolResults,
+			batchTokens: batchTokens ?? SETTINGS_DEFAULTS.contextClearing.batchTokens,
+			minResults: minResults ?? SETTINGS_DEFAULTS.contextClearing.minResults,
 		};
 	}
 

@@ -106,6 +106,32 @@ describe("context clearing selection", () => {
 
 		expect(targets).toEqual([]);
 	});
+	it("clears all candidates at once when the batch is full", () => {
+		const session = SessionManager.inMemory();
+		session.appendMessage({ role: "user", content: "start", timestamp: Date.now() });
+		const first = appendOrphanedResult(session, "call-1");
+		const second = appendOrphanedResult(session, "call-2");
+		appendPair(session, "recent-call");
+
+		const targets = selectToolResultsToClear(session.buildSessionProjection().entries, 1, {
+			batchTokens: 1,
+			minResults: 2,
+		});
+
+		expect(targets).toEqual([first, second]);
+	});
+
+	it("waits until the batch reaches its token and result thresholds", () => {
+		const session = SessionManager.inMemory();
+		session.appendMessage({ role: "user", content: "start", timestamp: Date.now() });
+		appendOrphanedResult(session, "call-1");
+		appendOrphanedResult(session, "call-2");
+		appendPair(session, "recent-call");
+		const entries = session.buildSessionProjection().entries;
+
+		expect(selectToolResultsToClear(entries, 1, { batchTokens: 1_000_000, minResults: 1 })).toEqual([]);
+		expect(selectToolResultsToClear(entries, 1, { batchTokens: 1, minResults: 3 })).toEqual([]);
+	});
 });
 
 describe("context clearing settings", () => {
@@ -119,14 +145,21 @@ describe("context clearing settings", () => {
 		expect(SettingsManager.inMemory().getContextClearingSettings()).toEqual({
 			enabled: false,
 			keepRecentToolResults: 6,
+			batchTokens: 20000,
+			minResults: 1,
 		});
 	});
 
 	it("accepts enabled and a custom window", () => {
 		const manager = SettingsManager.inMemory({
-			contextClearing: { enabled: true, keepRecentToolResults: 3 },
+			contextClearing: { enabled: true, keepRecentToolResults: 3, batchTokens: 0, minResults: 2 },
 		});
-		expect(manager.getContextClearingSettings()).toEqual({ enabled: true, keepRecentToolResults: 3 });
+		expect(manager.getContextClearingSettings()).toEqual({
+			enabled: true,
+			keepRecentToolResults: 3,
+			batchTokens: 0,
+			minResults: 2,
+		});
 	});
 
 	it.each([0, -1, 1.5, "6", true, null, Number.MAX_SAFE_INTEGER + 1])(
@@ -143,6 +176,20 @@ describe("context clearing settings", () => {
 		const manager = managerFromSettings({ contextClearing: { enabled: value } });
 		expect(() => manager.getContextClearingSettings()).toThrow(
 			`Invalid contextClearing.enabled setting: ${String(value)}. Expected a boolean.`,
+		);
+	});
+
+	it.each([-1, 1.5, "20000", true, null, Number.MAX_SAFE_INTEGER + 1])("rejects invalid batchTokens: %s", (value) => {
+		const manager = managerFromSettings({ contextClearing: { batchTokens: value } });
+		expect(() => manager.getContextClearingSettings()).toThrow(
+			`Invalid contextClearing.batchTokens setting: ${String(value)}. Expected a non-negative safe integer.`,
+		);
+	});
+
+	it.each([0, -1, 1.5, "2", true, null])("rejects invalid minResults: %s", (value) => {
+		const manager = managerFromSettings({ contextClearing: { minResults: value } });
+		expect(() => manager.getContextClearingSettings()).toThrow(
+			`Invalid contextClearing.minResults setting: ${String(value)}. Expected a positive safe integer.`,
 		);
 	});
 
