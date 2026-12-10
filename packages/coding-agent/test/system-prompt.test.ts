@@ -54,6 +54,25 @@ describe("buildSystemPrompt", () => {
 			expect(customPrompt.startsWith("You are Exact.\n\n<cwd>")).toBe(true);
 		});
 
+		test("keeps addendum, project context, skills and cwd with a custom prompt", () => {
+			const prompt = buildSystemPrompt({
+				customPrompt: "You are Exact.",
+				appendSystemPrompt: "Additional instructions.",
+				contextFiles: [{ path: "/tmp/AGENTS.md", content: "Project instructions." }],
+				selectedTools: ["read"],
+				skills: [testSkill],
+				cwd: "/tmp",
+			});
+
+			expect(prompt).not.toContain("<tools>");
+			expect(prompt).not.toContain("<rules>");
+			expect(prompt).not.toContain("<docs>");
+			expect(prompt).toContain("<addendum>\nAdditional instructions.\n</addendum>");
+			expect(prompt).toContain("<project_context>");
+			expect(prompt).toContain("<skills>");
+			expect(prompt).toContain("<cwd>\n/tmp\n</cwd>");
+		});
+
 		test("preserves an exact forced prompt without sections", () => {
 			expect(buildSystemPrompt({ forceSystemPrompt: "exact", cwd: "/tmp" })).toBe("exact");
 		});
