@@ -1662,6 +1662,14 @@ export class AgentSession {
 		return buildSystemPrompt(this._runSystemPromptOptions ?? this._baseSystemPromptOptions);
 	}
 
+	/** Current effective prompt split into its preamble and tagged sections, keyed by section name. */
+	getSystemPromptSections(): { preamble: string; sections: Array<[string, string]> } {
+		const { preamble = "", ...sections } = buildSystemPromptSections(
+			this._runSystemPromptOptions ?? this._baseSystemPromptOptions,
+		);
+		return { preamble, sections: Object.entries(sections) };
+	}
+
 	/** Current retry attempt (0 if not retrying) */
 	get retryAttempt(): number {
 		return this._retryAttempt;

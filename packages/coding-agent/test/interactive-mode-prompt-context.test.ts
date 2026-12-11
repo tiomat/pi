@@ -33,14 +33,39 @@ const MESSAGES: AgentMessage[] = [
 	{ role: "user", content: "hello", timestamp: 0 },
 ];
 
-function createThis(): any {
+function createThis(
+	overrides: {
+		messages?: AgentMessage[];
+		promptSections?: { preamble: string; sections: Array<[string, string]> };
+	} = {},
+): any {
 	return {
 		chatContainer: new Container(),
 		session: {
 			systemPrompt: SYSTEM_PROMPT,
-			messages: MESSAGES,
+			messages: overrides.messages ?? MESSAGES,
+			getSystemPromptSections: () =>
+				overrides.promptSections ?? {
+					preamble: "You are a test agent.",
+					sections: [["rules", "<rules>\nRULE_BODY\n</rules>"]],
+				},
 			getActiveToolNames: () => ["read", "bash"],
 			getContextUsage: () => ({ tokens: 1000, contextWindow: 10000, percent: 10 }),
+			getAllTools: () => [
+				{
+					name: "read",
+					sourceInfo: { path: "builtin:read", source: "builtin" },
+					promptGuidelines: ["Use read to examine files instead of cat or sed."],
+				},
+				{ name: "bash", sourceInfo: { path: "builtin:bash", source: "builtin" }, promptGuidelines: [] },
+			],
+			resourceLoader: {
+				getSystemPrompt: () => undefined,
+				getSystemPromptSource: () => undefined,
+				getAppendSystemPrompt: () => [],
+				getAppendSystemPromptSources: () => [],
+				getAgentsFiles: () => ({ agentsFiles: [] }),
+			},
 		},
 		ui: { requestRender: vi.fn() },
 		showWarning: vi.fn(),
@@ -79,6 +104,46 @@ describe("InteractiveMode /prompt", () => {
 
 		expect(fakeThis.showWarning).toHaveBeenCalledWith("Unknown prompt section: missing");
 		expect(fakeThis.chatContainer.children).toHaveLength(0);
+	});
+});
+
+describe("InteractiveMode /prompt sources", () => {
+	beforeAll(() => initTheme("dark"));
+
+	test("lists numbered chunks with their sources without a system message in the transcript", () => {
+		const fakeThis = createThis({
+			messages: [],
+			promptSections: {
+				preamble: "You are a test agent.",
+				sections: [
+					["tools", "<tools>\n- read: read files\n- bash: run commands\n</tools>"],
+					[
+						"rules",
+						"<rules>\n- Use read to examine files instead of cat or sed.\n- Be concise in your responses\n</rules>",
+					],
+					[
+						"project_context",
+						'<project_context>\nProject-specific instructions and guidelines:\n\n<project_instructions path="/tmp/project/AGENTS.md">\nPROJECT_RULES\n</project_instructions>\n</project_context>',
+					],
+					[
+						"skills",
+						"<skills>\nThe following skills provide specialized instructions for specific tasks.\n\n<available_skills>\n  <skill>\n    <name>demo</name>\n    <description>demo skill</description>\n    <location>/tmp/skills/demo/SKILL.md</location>\n  </skill>\n</available_skills>\n</skills>",
+					],
+					["cwd", "<cwd>\n/tmp/project\n</cwd>"],
+				],
+			},
+		});
+		fakeThis.handlePromptSourcesCommand = (InteractiveMode as any).prototype.handlePromptSourcesCommand;
+		(InteractiveMode as any).prototype.handlePromptCommand.call(fakeThis, "sources");
+
+		const output = renderAll(fakeThis.chatContainer);
+		expect(output).toContain("System Prompt Sources");
+		expect(output).toContain("builtin:system-prompt#preamble");
+		expect(output).toContain("builtin:read");
+		expect(output).toContain("builtin:system-prompt#rules");
+		expect(output).toContain("/tmp/project/AGENTS.md");
+		expect(output).toContain("/tmp/skills/demo/SKILL.md");
+		expect(output).toContain("cwd");
 	});
 });
 

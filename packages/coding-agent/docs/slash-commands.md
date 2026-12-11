@@ -24,7 +24,7 @@ Extensions, prompt templates, and skills can add commands. The command menu in P
 | `/resume` | Resume another session |
 | `/name [name]` | Set the session display name, or show the current name when omitted |
 | `/session` | Show current session information and statistics |
-| `/prompt [section]` | Show the current system prompt, or one named section, with the active tools |
+| `/prompt [section\|sources]` | Show the current system prompt, or one named section, with the active tools; `sources` lists numbered chunks with the file or pseudo-source each came from |
 | `/context` | Show context composition by source: prompt sections, tool declarations, messages and tool results, with size warnings for oversized context files or skills |
 | `/drop [index]` | List recent model-visible messages, or remove one from future model context without deleting it from the session file |
 | `/clear` | Hide every earlier message from future model context without summarizing; the session file keeps them and `/tree` can return to them |

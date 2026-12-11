@@ -29,7 +29,7 @@ export const BUILTIN_SLASH_COMMANDS: ReadonlyArray<BuiltinSlashCommand> = [
 	{ name: "copy", description: "Copy last agent message to clipboard" },
 	{ name: "name", description: "Set session display name" },
 	{ name: "session", description: "Show session info and stats" },
-	{ name: "prompt", description: "Show the current system prompt", argumentHint: "<section>" },
+	{ name: "prompt", description: "Show the current system prompt", argumentHint: "<section|sources>" },
 	{ name: "context", description: "Show context composition by source" },
 	{ name: "drop", description: "Remove a recent message from future model context", argumentHint: "<index>" },
 	{ name: "clear", description: "Clear model context without summarizing (history stays in the session)" },
