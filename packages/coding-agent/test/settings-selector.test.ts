@@ -64,6 +64,27 @@ describe("SettingsSelectorComponent", () => {
 		expect(onWheelScrollLinesChange.mock.calls.flat()).toEqual([10, "auto", 1]);
 	});
 
+	it("toggles clearing of old tool results", () => {
+		const onContextClearingChange = vi.fn();
+		const config = {
+			contextClearing: true,
+			warnings: {},
+			defaultModel: "not set",
+			availableDefaultModels: [],
+			availableThinkingLevels: [],
+			modelThinkingLevels: {},
+			availableThemes: [],
+		} as unknown as SettingsConfig;
+		const callbacks = { onContextClearingChange } as unknown as SettingsCallbacks;
+		const list = new SettingsSelectorComponent(config, callbacks).getSettingsList();
+		list.selectItem("context-clearing");
+
+		list.handleInput("\r");
+		list.handleInput("\r");
+
+		expect(onContextClearingChange.mock.calls.flat()).toEqual([false, true]);
+	});
+
 	it("cycles through share destinations", () => {
 		const onSessionShareDestinationChange = vi.fn();
 		const config = {

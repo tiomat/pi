@@ -162,6 +162,14 @@ describe("context clearing settings", () => {
 		});
 	});
 
+	it("persists the enabled toggle", async () => {
+		const storage = new InMemorySettingsStorage();
+		const manager = SettingsManager.fromStorage(storage);
+		manager.setContextClearingEnabled(true);
+		await manager.flush();
+		expect(SettingsManager.fromStorage(storage).getContextClearingSettings().enabled).toBe(true);
+	});
+
 	it.each([0, -1, 1.5, "6", true, null, Number.MAX_SAFE_INTEGER + 1])(
 		"rejects invalid keepRecentToolResults: %j",
 		(value) => {

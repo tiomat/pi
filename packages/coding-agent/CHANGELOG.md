@@ -13,9 +13,11 @@
 - `pi sessions list|stats` lists stored sessions and reports a session file's tokens, cost, tool calls and compactions without starting one, with `--json` output. See [cli.md](docs/cli.md#sessions)
 - `pi sessions stats` also reports the cache hit rate (cache reads over all prompt tokens), overall and per model, in text and `--json` output
 - `/prompt [section]` shows the current system prompt, or one named section, with the active tools; `/context` breaks the model context down by source: prompt sections, tool declarations, messages and tool results; `/drop [index]` persistently removes one recent model-visible message from future model context without deleting it from the session file or exports; `--print-system-prompt` prints the resolved prompt for an invocation and exits
+- `/prompt sources` lists the system prompt as numbered chunks, each with the file or pseudo-source it came from (`builtin:…`, tool extensions, AGENTS.md files, skills, cwd), so a large prompt can be traced to its origin. See [slash-commands.md](docs/slash-commands.md)
 - `models.json` `compat.supportsTemperature` accepts `"effort-none"`, which sends `temperature` only when the request's reasoning effort is `none` on `openai-completions`, `openai-responses`, and `azure-openai-responses`, and means `false` on other APIs. See [models-configuration.md](docs/models-configuration.md)
 - `toolOutput.maxLines`, `toolOutput.maxBytes`, and `toolOutput.tools.<name>` in `settings.json` configure the output limits of the built-in tools, with per-tool values overriding the global ones. Defaults are unchanged. See [settings.md](docs/settings.md#tools)
 - `contextClearing.enabled` and `contextClearing.keepRecentToolResults` in `settings.json` opt in to persistently omitting old tool results from model context before a request. Omissions are saved as `context_edit` entries and count as context edits in `pi sessions stats`. See [settings.md](docs/settings.md#context-clearing)
+- The `/settings` menu turns `contextClearing.enabled` on and off, saving it to `settings.json`; the change applies to the next request. See [settings.md](docs/settings.md#context-clearing)
 
 ### Changed
 

@@ -117,6 +117,7 @@ import { CredentialSynchronizationError } from "../../core/model-runtime.ts";
 import { DefaultPackageManager } from "../../core/package-manager.ts";
 import { compareProviders } from "../../core/preferred-providers.ts";
 import { formatPromptChangeNotice, type SystemPromptState } from "../../core/prompt-change-notice.ts";
+import { describePromptSources } from "../../core/prompt-sources.ts";
 import { findMatchingProviders } from "../../core/provider-matching.ts";
 import { RADIUS_PROVIDER_ID } from "../../core/radius.ts";
 import { planRadiusMcpServer } from "../../core/radius-mcp.ts";
@@ -5328,6 +5329,7 @@ export class InteractiveMode {
 			selector = new SettingsSelectorComponent(
 				{
 					autoCompact: this.session.autoCompactionEnabled,
+					contextClearing: this.settingsManager.getContextClearingSettings().enabled,
 					defaultModel,
 					currentModel: this.session.model,
 					availableDefaultModels: this.session.modelRuntime.getAvailableSnapshot(),
@@ -5373,6 +5375,9 @@ export class InteractiveMode {
 					onAutoCompactChange: (enabled) => {
 						this.session.setAutoCompactionEnabled(enabled);
 						this.footer.setAutoCompactEnabled(enabled);
+					},
+					onContextClearingChange: (enabled) => {
+						this.settingsManager.setContextClearingEnabled(enabled);
 					},
 					onShowImagesChange: (enabled) => {
 						this.settingsManager.setShowImages(enabled);
@@ -7214,6 +7219,10 @@ export class InteractiveMode {
 	}
 
 	private handlePromptCommand(sectionName?: string): void {
+		if (sectionName === "sources") {
+			this.handlePromptSourcesCommand();
+			return;
+		}
 		const prompt = this.session.systemPrompt;
 		const sections = [...prompt.matchAll(/^<([a-z][a-z0-9_-]*)>$/gm)]
 			.map((match) => match[1])
@@ -7250,6 +7259,40 @@ export class InteractiveMode {
 		this.chatContainer.addChild(
 			new Markdown(`${fence}\n${text}\n${fence}`, 1, 1, this.getMarkdownThemeWithSettings()),
 		);
+		this.ui.requestRender();
+	}
+
+	private handlePromptSourcesCommand(): void {
+		const { preamble, sections } = this.session.getSystemPromptSections();
+		const loader = this.session.resourceLoader;
+		const chunks = describePromptSources({
+			preamble,
+			sections,
+			preambleSource:
+				loader.getSystemPrompt() === undefined
+					? undefined
+					: (loader.getSystemPromptSource()?.path ?? "cli:--system-prompt"),
+			appendSystemPrompt: loader.getAppendSystemPrompt(),
+			appendSystemPromptSources: loader.getAppendSystemPromptSources().map((entry) => entry.path),
+			tools: this.session.getAllTools().map((tool) => ({
+				name: tool.name,
+				source: tool.sourceInfo.path,
+				guidelines: tool.promptGuidelines ?? [],
+			})),
+			selectedTools: this.session.getActiveToolNames(),
+		});
+
+		this.chatContainer.addChild(new Spacer(1));
+		this.chatContainer.addChild(new ThemedText(() => theme.bold(theme.fg("accent", "System Prompt Sources")), 1, 0));
+		this.chatContainer.addChild(new ThemedText(() => theme.fg("dim", `Chunks: ${chunks.length}`), 1, 0));
+		chunks.forEach((chunk, index) => {
+			const body = `${index + 1}\n${chunk.source}\n${chunk.text}`;
+			const longestFence = Math.max(0, ...[...body.matchAll(/`+/g)].map((run) => run[0]?.length ?? 0));
+			const fence = "`".repeat(Math.max(3, longestFence + 1));
+			this.chatContainer.addChild(
+				new Markdown(`${fence}\n${body}\n${fence}`, 1, 1, this.getMarkdownThemeWithSettings()),
+			);
+		});
 		this.ui.requestRender();
 	}
 

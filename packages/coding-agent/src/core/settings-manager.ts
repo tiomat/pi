@@ -981,6 +981,15 @@ export class SettingsManager {
 		};
 	}
 
+	setContextClearingEnabled(enabled: boolean): void {
+		if (!this.globalSettings.contextClearing) {
+			this.globalSettings.contextClearing = {};
+		}
+		this.globalSettings.contextClearing.enabled = enabled;
+		this.markModified("contextClearing", "enabled");
+		this.save();
+	}
+
 	getBranchSummarySettings(): { reserveTokens: number; skipPrompt: boolean } {
 		return {
 			reserveTokens: this.settings.branchSummary?.reserveTokens ?? SETTINGS_DEFAULTS.branchSummary.reserveTokens,
