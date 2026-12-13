@@ -1,9 +1,9 @@
 // What an answer mentions (`answer-mentions.ts`): the mentions known by label (the session's people, then the inputs'
-// mentions, the newest of a label winning; labels longest first), followed only by a block that may name one (an `@`
-// or a code span); `@label` in text only at a word's start and end; paths in text (full, `~/`, `file://`) with a
-// sentence's closing marks left out; a code span as a known label (with or without `@`) or a path, labelled as written
-// but a `file://` address as its path; `pathOf`'s path shapes, the `file://` scheme and a line after a path left out,
-// code and addresses refused; the inputs' mentions read from the items, the same objects compared by identity.
+// mentions, the newest of a label winning; labels longest first); `@label` in text only at a word's start and end;
+// paths in text (full, `~/`, `file://`) with a sentence's closing marks left out; a code span as a known label (with or
+// without `@`) or a path, labelled as written but a `file://` address as its path; `pathOf`'s path shapes, the
+// `file://` scheme and a line after a path left out, code and addresses refused; the inputs' mentions read from the
+// items, the same objects compared by identity.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -16,8 +16,8 @@ import {
 	type Known,
 	type KnownLabels,
 	knownLabels,
+	mentionsAfter,
 	mentionsOf,
-	namesByLabel,
 	pathOf,
 	runsOf,
 	sameMentions,
@@ -61,12 +61,6 @@ describe("the mentions known by label", () => {
 		});
 	});
 
-	it("may be named only by a block with an @ or a code span", () => {
-		assert.ok(namesByLabel("Ask @Anna."));
-		assert.ok(namesByLabel("See `deploy.md`."));
-		assert.ok(!namesByLabel("See /tmp/x.txt and [notes](notes.md)."));
-	});
-
 	it("list their labels longest first", () => {
 		assert.deepEqual(labels().labels, ["deploy.md", "Anna Lee", "Anna"]);
 	});
@@ -82,6 +76,22 @@ describe("the mentions known by label", () => {
 		assert.equal(found.length, 1);
 		assert.ok(sameMentions(found, mentionsOf(items)));
 		assert.ok(!sameMentions(found, [fileMention("deploy.md", "/w/deploy.md")]));
+	});
+
+	it("extend the last ones when the items grew at their end, else are read again", () => {
+		const input = (path: string) =>
+			({
+				kind: "entry",
+				entry: { kind: INPUT_ENTRY, data: { author: { kind: "pi" }, mentions: [fileMention(path, `/w/${path}`)] } },
+			}) as unknown as TranscriptItem;
+		const first = [input("a.md")];
+		const known = mentionsOf(first);
+		const grown = [...first, input("b.md")];
+		const extended = mentionsAfter(grown, first, known);
+		assert.equal(extended[0], known[0], "the first ones kept");
+		assert.ok(sameMentions(extended, mentionsOf(grown)));
+		const above = [input("z.md"), ...first];
+		assert.ok(sameMentions(mentionsAfter(above, first, known), mentionsOf(above)), "a page above: read again");
 	});
 });
 

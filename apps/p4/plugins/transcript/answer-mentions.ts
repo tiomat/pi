@@ -25,21 +25,31 @@ export type KnownLabels = {
 /** No mention known by label. */
 export const NO_LABELS: KnownLabels = { byLabel: new Map(), labels: [] };
 
-/**
- * Whether Markdown source `raw` may name a mention by label: only with an `@` or a code span (`deploy.md` in
- * backticks), so a block without either draws nothing new when the labels change.
- */
-export function namesByLabel(raw: string): boolean {
-	return raw.includes("@") || raw.includes("`");
-}
-
 /** A person of the session as its people list gives them: the party and the name. */
 export type Person = { readonly person: PersonId; readonly name: string };
 
 /** The mentions the conversation's inputs carry in `items`, in order, each the stored object. */
 export function mentionsOf(items: readonly TranscriptItem[]): readonly Known[] {
-	const found: Known[] = [];
-	for (const item of items) if (item.kind === "entry") found.push(...inputMentions(item.entry));
+	return mentionsAfter(items, NO_ITEMS, NO_KNOWN);
+}
+
+const NO_ITEMS: readonly TranscriptItem[] = [];
+
+const NO_KNOWN: readonly Known[] = [];
+
+/**
+ * `items`' mentions, given `before`'s (`known`): when `items` only grew at its end (a commit; the items before are the
+ * same objects), `known` extended by the new items' alone, else all read again (a page loaded above, a gap filled).
+ */
+export function mentionsAfter(
+	items: readonly TranscriptItem[],
+	before: readonly TranscriptItem[],
+	known: readonly Known[],
+): readonly Known[] {
+	const grew = items.length >= before.length && before.every((item, at) => item === items[at]);
+	const found: Known[] = grew ? [...known] : [];
+	for (const item of grew ? items.slice(before.length) : items)
+		if (item.kind === "entry") found.push(...inputMentions(item.entry));
 	return found;
 }
 

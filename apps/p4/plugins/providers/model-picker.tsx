@@ -3,7 +3,8 @@
 // Sonnet (Anthropic)") and, for a reasoning model or one not offered, the thinking level. In a form, field triggers in
 // a group named "Model"; in a toolbar (the composer's footer, Max's Composer spec), compact ghost triggers in the
 // toolbar's secondary text, laid out by the toolbar itself. The model's list is a search over the models grouped by
-// model provider (`model-list.ts`), a check at the end of the chosen one. Both lists are popovers at every width; the
+// model provider (`model-list.ts`), a check at the end of the chosen one; a provider is named by its own name (its row's
+// `name`: "Personal Radius" and "Radius models" apart, though both are Radius), in the groups and the trigger alike. Both lists are popovers at every width; the
 // search takes the focus as the model's opens, except on a touch screen, where it would raise the keyboard. A model
 // picked keeps the level, a level keeps the model; picking the choice there is changes nothing. Without `onChange` the
 // choice is plain text; while `models` is `undefined`, both triggers with skeletons; a `value` no longer offered shows
@@ -335,7 +336,7 @@ function ModelLabel({
 	return (
 		<span className={styles.modelLabel}>
 			<ModelName>{chosen.model.name}</ModelName>
-			<span className={styles.modelProvider}>({chosen.providerName})</span>
+			<span className={styles.modelProvider}>({chosen.providerLabel})</span>
 		</span>
 	);
 }
@@ -390,7 +391,7 @@ function PickModel({
 		if (!same)
 			onChange({ provider: next.provider, model: next.info.model, thinking: value?.thinking ?? DEFAULT_LEVEL });
 		usedProvider(next.provider);
-		if (!same) focus.picked(t("pickedModel", next.info.name, next.providerName));
+		if (!same) focus.picked(t("pickedModel", next.info.name, next.providerLabel));
 	});
 	// Opened from elsewhere, as its trigger's press opens it.
 	useImperativeHandle(
@@ -479,8 +480,8 @@ type Shown = {
 /**
  * The model list's state: `root`, its root's props, which hand a pick to `picked` (Base UI's, also of the model
  * selected already); `shown`, what the list shows; `opened`, called as the list opens: it starts with an empty search,
- * the providers ordered by the device's latest picks. The rows' words are folded once per change of `models`; a
- * keystroke folds only the query.
+ * the providers ordered by the device's latest picks. The rows' words are folded once per change of `models`, an
+ * unchanged model keeping its listed object (so its memoized row doesn't render); a keystroke folds only the query.
  */
 function useModelList(
 	models: readonly ProviderRows[],
@@ -490,7 +491,11 @@ function useModelList(
 	const [query, setQuery] = useState("");
 	// Read from the device's storage when a list opens, not on every render.
 	const [recent, setRecent] = useState(recentProviders);
-	const listed = useMemo(() => listedProviders(models), [models]);
+	// Listed anew with each change of the rows, a model unchanged keeping its object: only its changed rows render.
+	const [listing, setListing] = useState(() => ({ models, listed: listedProviders(models) }));
+	// React renders again at once with the new listing, before anything of this render shows.
+	if (listing.models !== models) setListing({ models, listed: listedProviders(models, listing.listed) });
+	const { listed } = listing;
 	const current = value?.provider;
 	const groups = useMemo(() => groupedModels(listed, recent, current), [listed, recent, current]);
 	const all = useMemo(() => groups.flatMap((group) => group.models), [groups]);
@@ -575,10 +580,10 @@ function ModelList({
 			<SearchableDropdown.Empty>{t("noneFound")}</SearchableDropdown.Empty>
 			<SearchableDropdown.List>
 				{searching
-					? found.map((each) => <ModelRow key={each.key} model={each} provider={each.providerName} />)
+					? found.map((each) => <ModelRow key={each.key} model={each} provider={each.providerLabel} />)
 					: groups.map((group) => (
 							<SearchableDropdown.Group data-providers-group={group.provider} key={group.provider}>
-								<SearchableDropdown.GroupLabel>{group.providerName}</SearchableDropdown.GroupLabel>
+								<SearchableDropdown.GroupLabel>{group.providerLabel}</SearchableDropdown.GroupLabel>
 								{group.models.map((each) => (
 									<ModelRow key={each.key} model={each} />
 								))}

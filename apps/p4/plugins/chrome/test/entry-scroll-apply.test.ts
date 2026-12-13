@@ -10,11 +10,20 @@ import { join, relative, sep } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, type Browser, DESKTOP, openPage, owner, type Viewport } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
+import {
+	BROWSER_SKIP,
+	type Browser,
+	DESKTOP,
+	openPage,
+	owner,
+	thingsStore,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
 import { pathTo } from "./chrome-page.ts";
 import { MAIN, PLUGINS } from "./tall-page.ts";
+
+/** Ctrl in a DevTools key event's modifiers: the text size's shortcut off a Mac. */
+const CTRL = 2;
 
 /** An apply builds the copy's chrome: about 5 s alone, 50 s in a mutation run's copy, over 120 s there under load. */
 const BUILDS = { timeout: 600_000 };
@@ -36,8 +45,20 @@ describe("the main area's position over an apply of the chrome", { skip: BROWSER
 		BUILDS,
 		async () => {
 			await overApply({ width: 300, height: 480, phone: false }, async (browser) => {
-				// A large text size, as a person sets it: the base's least width (20rem) far wider than the window.
-				await browser.evaluate(`void (document.documentElement.style.fontSize = "200%")`);
+				// A large text size, as a person sets it (Ctrl + five times, from 100 % to 200 %: the chrome's text size,
+				// kept for the device, so the frame mounted anew sets it again): the base's least width (20rem) far wider
+				// than the window.
+				for (let step = 0; step < 5; step++) {
+					for (const type of ["keyDown", "keyUp"])
+						await browser.call("Input.dispatchKeyEvent", {
+							type,
+							modifiers: CTRL,
+							key: "=",
+							code: "Equal",
+							windowsVirtualKeyCode: 187,
+						});
+				}
+				await browser.wait(`document.documentElement.style.fontSize === "200%"`);
 				await browser.evaluate(`dispatchEvent(new CustomEvent("tall-view.prose"))`);
 				await browser.wait(`document.querySelector("[data-tall-paragraph]") !== null`);
 				return browser.evaluate<number>(`${MAIN}.scrollTop = ${MAIN}.scrollHeight - ${MAIN}.clientHeight`);
@@ -61,12 +82,7 @@ async function overApply(viewport: Viewport, before: (browser: Browser) => Promi
 	const page = await openPage({ viewport, as: owner, builtIn, leaveOut: ["home"], plugins: PLUGINS }, context);
 	try {
 		const { browser } = page;
-		const pi = await page.server.host.root(
-			async (ctx) =>
-				(await (await ctx.get(ThingsStore, {})).workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!
-					.workspace,
-			context,
-		);
+		const { pi } = await thingsStore(page.server.host, context);
 		await page.open(pathTo([pi], "?view=p4-test-tall-view.tall"));
 		await browser.wait(
 			`document.querySelector('[data-tall-row="99"]') !== null && document.documentElement.dataset.tallGo !== undefined`,

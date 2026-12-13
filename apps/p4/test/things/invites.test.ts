@@ -26,13 +26,14 @@ import {
 	type Role,
 	type Source,
 	until,
+	uuidv7,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
-import { eventually, within } from "../until.ts";
+import { eventually } from "../until.ts";
 import { TestArea } from "./kinds.ts";
 import { personsRemovedStub, THINGS, type World, world } from "./world.ts";
 
@@ -285,7 +286,7 @@ describe("redeeming a link", () => {
 		);
 		const persons = w.rows("persons").length;
 		const wrong = `${linkOf(plain1.url).split(".")[0]}.not-the-secret`;
-		for (const link of [wrong, "no link", `${crypto.randomUUID()}.x`]) {
+		for (const link of [wrong, "no link", `${uuidv7()}.x`]) {
 			assert.deepEqual(await store.redeemInvite({ link, name: "Newcomer" }, context), {
 				kind: "refused",
 				reason: "invalid",

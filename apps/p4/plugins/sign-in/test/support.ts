@@ -4,7 +4,7 @@
 // subprotocol, or none.
 import type { Context, P4Principal, PluginFacet, SignInId } from "@earendil-works/p4/v1";
 import type { ServerRuntime } from "@earendil-works/p4/v1/server";
-import { SIGNED_IN, serverCoreFacet } from "../../../src/server.ts";
+import { SIGNED_IN, serverCoreFacet } from "../../../test/base.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import signInServer from "../server.ts";
 
@@ -28,7 +28,7 @@ export async function signInWorld(
 	const w = await world(
 		context,
 		[{ name: "pi.server", facet: base }, { name: "pi.signed-in", facet: SIGNED_IN }, SIGN_IN, ...more],
-		{ http: true, ...(at === undefined ? {} : { at }) },
+		at === undefined ? {} : { at },
 	);
 	return Object.assign(w, { closed });
 }

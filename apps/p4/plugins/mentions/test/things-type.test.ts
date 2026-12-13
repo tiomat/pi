@@ -18,6 +18,7 @@ import {
 	type P4Principal,
 	type ThingId,
 	type ThingKind,
+	uuidv7,
 	Workspace,
 	withTicks,
 } from "@earendil-works/p4/v1";
@@ -76,15 +77,17 @@ async function sendMention(
 		at: index * (said.length + 1),
 		end: index * (said.length + 1) + said.length,
 	}));
+	const text = things.map(() => said).join(" ");
 	await h.host.root(async (ctx) => {
 		const expansion = await ctx.get(Expansion, {});
 		await harness.submit(
 			undefined,
 			{
-				text: things.map(() => said).join(" "),
-				requestId: crypto.randomUUID(),
+				text,
+				requestId: uuidv7(),
 				author,
-				mentions: (deadline, c) => expansion.expand({ conversation: ROOT_CONVERSATION, mentions, deadline }, c),
+				mentions: (deadline, c) =>
+					expansion.expand({ conversation: ROOT_CONVERSATION, text, mentions, deadline }, c),
 			},
 			ctx,
 		);

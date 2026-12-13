@@ -19,6 +19,7 @@ import {
 	GroupIcon,
 	Invite,
 	LinkIcon,
+	locatedThing,
 	PickRow,
 	RowHeading,
 	RowList,
@@ -26,19 +27,16 @@ import {
 	RowSheet,
 	SearchField,
 	useAction,
+	useLinks,
 	useLocate,
 	useMe,
 	useMessages,
 	useMessageText,
 	useNames,
 	usePeople,
-	useViewHost,
-	useWatch,
-	useWorkspace,
-	useWorkspaceIf,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, createElement, useMemo, useState } from "react";
+import { type ComponentType, createElement, memo, useMemo, useState } from "react";
 import { AddPeople } from "./add-people.tsx";
 import { ErrorLine } from "./error-line.tsx";
 import { useFromText } from "./from-label.tsx";
@@ -52,12 +50,14 @@ import { hereFirst, inheritedChoice, isHere, shareOrder } from "./share-order.ts
 import styles from "./share-rows.module.css";
 import { type ShareTicks, usePluginRoles, useShareTicks } from "./share-ticks.ts";
 import { WhyLine } from "./share-why.tsx";
+import { useWorkspaceInfo } from "./workspace-info.ts";
 
 /**
  * Thing `thing`'s Share at `workspace`, or the workspace's own without `thing`, as rows (see the file's head): a Share
- * holder's actions and a workspace's Private switch first, then the parties' one list, then the open links.
+ * holder's actions and a workspace's Private switch first, then the parties' one list, then the open links. A memo part:
+ * a page drawing it renders it again only when its props change.
  */
-export function ShareRows({
+export const ShareRows = memo(function ShareRows({
 	workspace,
 	thing,
 	here,
@@ -74,10 +74,7 @@ export function ShareRows({
 	const people = usePeople(workspace, { thing });
 	const share = useShareTicks(workspace, thing);
 	const located = useLocate(thing === undefined ? undefined : { workspace, thing });
-	const kind =
-		located.kind === "ready" && located.placement !== "people" && located.placement !== "workspace"
-			? located.row.kind
-			: undefined;
+	const kind = locatedThing(located)?.kind;
 	const rows = people.kind === "ready" ? people.rows : undefined;
 	const roles = usePluginRoles(
 		share !== undefined || rows?.some((row) => row.extras.length > 0) === true ? { workspace, kind } : undefined,
@@ -95,10 +92,7 @@ export function ShareRows({
 	// The party whose sheet is open, by its key (its row read live from the list).
 	const [party, setParty] = useState<string | undefined>(undefined);
 	// Where a role row written here sits: the thing's home (what makes a session Private).
-	const home =
-		located.kind === "ready" && located.placement !== "people" && located.placement !== "workspace"
-			? (located.row.from ?? workspace)
-			: workspace;
+	const home = locatedThing(located)?.from ?? workspace;
 	const shown = sorted?.find((row) => row.partyKey === party);
 	const filtering = sorted !== undefined && sorted.length > FILTER_FROM;
 	const found =
@@ -186,7 +180,7 @@ export function ShareRows({
 			)}
 		</>
 	);
-}
+});
 
 /** Past this many parties, a filter by name above their list. */
 const FILTER_FROM = 8;
@@ -281,16 +275,14 @@ function PartySheet({
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const label = usePartyLabel();
-	const host = useViewHost();
+	const links = useLinks();
 	const action = useAction();
 	const from = useFromText(row.from);
 	const names = useNames();
 	// The place above a role comes from, by name ("keeps Global").
-	const above = useWorkspaceIf(row.from);
-	const aboveInfo = useWatch(above.kind === "ready" ? above.ref.info : undefined);
+	const aboveInfo = useWorkspaceInfo(row.from);
 	const aboveName = aboveInfo === undefined ? "" : names.place(aboveInfo.kind, aboveInfo.name);
-	const held = useWorkspace(workspace);
-	const placeInfo = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const placeInfo = useWorkspaceInfo(workspace);
 	const placeName = placeInfo === undefined ? "" : names.place(placeInfo.kind, placeInfo.name);
 	const name = label(row.party, row.name);
 	const offered = row.party.kind === "agent" ? roles.agents : roles.people;
@@ -327,7 +319,7 @@ function PartySheet({
 							<ValueRow
 								data={{ "data-things-party-open": row.partyKey }}
 								label={t("openPage", name)}
-								onChoose={() => host.openTarget(target)}
+								onChoose={() => links.open(target)}
 							/>
 						)}
 						{editable ? (

@@ -24,9 +24,9 @@ import {
 	RemoteExecutionEnv,
 	Things,
 } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { type KindServer, kindServer } from "../../../test/things/kind-server.ts";
-import { eventually, within } from "../../../test/until.ts";
+import { ids, type KindServer, kindServer, within } from "@earendil-works/p4/v1/testing";
+import { closeTerminalScope } from "../../../test/kept-terminals.ts";
+import { eventually } from "../../../test/until.ts";
 import { MachineConnections, type MachineHost, reachMachine, reconnectMachine } from "../contract.server.ts";
 import { type MachineId, MachineV1, ThisDevice } from "../contract.ts";
 import environmentsServer from "../server.ts";
@@ -146,10 +146,12 @@ describe("This device's host", () => {
 });
 
 describe("This device's kept terminals", () => {
-	it("keep a program across the keeper's connection: the next one lists it and attaches to it", async () => {
+	it("keep a program across the keeper's connection: the next one lists it and attaches to it", async (test) => {
 		daemon();
 		const server = await start();
 		const scope = `test:${server.pi}`;
+		// A timeout can stop the keeper before the case gets to close its terminal.
+		test.after(() => closeTerminalScope(scope));
 		const { terminals } = await reach(server);
 		assert.ok(terminals !== undefined);
 		const opened = await terminals.open({

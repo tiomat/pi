@@ -24,6 +24,7 @@ import {
 	type TableOf,
 	type ThingId,
 	type Tx,
+	uuidv7,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { Reads } from "./caches.ts";
@@ -155,7 +156,7 @@ export type InviteId = Brand<string, "pi.things.invite">;
 
 /** A new person's id: the one place a person's id is made. */
 function newPerson(): PersonId {
-	return crypto.randomUUID() as PersonId;
+	return uuidv7() as PersonId;
 }
 
 /** The people tables, as the store's factory opened them. */
@@ -221,9 +222,15 @@ export class PeopleWrites {
 	/** Makes a group managed by `managedBy`; answers its id. */
 	async makeGroup(tx: Tx, { name, managedBy }: { name: string; managedBy: ManagedBy }): Promise<GroupId> {
 		// A group's id is made here.
-		const group = crypto.randomUUID() as GroupId;
+		const group = uuidv7() as GroupId;
 		tx.put(this.#t.groups, { group, name, managedBy, managedByKey: managedByKey(managedBy) });
 		return group;
+	}
+
+	/** Renames group `group` (`Group.renameGroup`; decided by the write's check, `groupRefusal`: it exists). */
+	renameGroup(tx: Tx, { group, name }: { group: GroupId; name: string }): null {
+		tx.update(this.#t.groups, { group }, { name });
+		return null;
 	}
 
 	/** Puts `person` into `group` as `source` did (a second source: a second row). */
@@ -303,6 +310,14 @@ export class PeopleWrites {
 		if ((await tx.get(this.#t.persons, { person })) === undefined)
 			throw invalid("args", `things: no person ${person}`);
 	}
+}
+
+/**
+ * Throws unless group `group` exists in `c`: the check of a rename, a member's removal and the group's removal, after the
+ * manager's.
+ */
+export function groupRefusal(c: Pick<Reads, "groups">, { group }: { readonly group: GroupId }): void {
+	if (c.groups.get({ group }) === undefined) throw invalid("args", `things: no group ${group}`);
 }
 
 /** Throws unless group `group` and person `person` exist in `c` (`PeopleWrites.addToGroup`'s check). */

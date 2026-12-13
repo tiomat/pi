@@ -21,24 +21,13 @@ import {
 } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
-import {
-	type ApplyResult,
-	Connection,
-	closeTerminal,
-	listTerminals,
-	OneThing,
-	piEnvDaemons,
-	WebSocket,
-} from "@earendil-works/p4/v1/server";
+import { type ApplyResult, OneThing, WebSocket } from "@earendil-works/p4/v1/server";
 import { SignIns } from "@earendil-works/p4/v1/server/sign-in";
 import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
-import { ids, owner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
-import { ThingsStore } from "../../../src/things/contract.server.ts";
-import { NO_PARENT } from "../../../src/things/tables.ts";
+import { ids, owner, person, type TestServer, testServer, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { BY, type Person } from "../../../test/things/kind-server.ts";
-import { within } from "../../../test/until.ts";
 import { Terminals, TerminalTools } from "../own.ts";
-import { terminalsPlugin } from "../plugin.ts";
+import { closeTerminalTest } from "./kept-terminals.ts";
 
 /** A server with a session working in `dir` on This device. */
 export type World = {
@@ -68,8 +57,8 @@ export async function world(options: { readonly copy?: boolean } = {}): Promise<
 	if (copy !== undefined) await cp(PLUGINS, copy, { recursive: true });
 	const server = await testServer(copy === undefined ? {} : { builtIn: copy }, context);
 	const made = await server.host.root(async (ctx) => {
-		const things = await ctx.get(ThingsStore, {});
-		const pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+		const things = await thingsStore(server.host, ctx);
+		const pi = things.pi;
 		const one = await ctx.get(OneThing, { kind: ThisDevice.name });
 		// This device's one thing implements the machine interface.
 		const device = (await until(one.thing, (thing) => thing !== "", within("This device", ctx))) as MachineId;
@@ -105,47 +94,12 @@ export async function reloadPlugin(w: World): Promise<ApplyResult> {
  * closed, its folder removed.
  */
 export async function done(w: World): Promise<void> {
-	const pi = await w.server.host.root(async (ctx) => (await ctx.get(ThingsStore, {})).pi({}, ctx), context);
 	try {
+		await closeTerminalTest(w.pi, w.server);
 		assert.deepEqual(w.server.errors, []);
-		await w.server.close(context);
 	} finally {
-		await killKept(pi);
 		await rm(w.dir, { recursive: true, force: true });
 	}
-}
-
-/** Kills the kept terminals of Pi `pi`'s scope on this machine, through a daemon of the test's own. */
-export async function killKept(pi: WorkspaceId): Promise<void> {
-	const connection = new Connection({ command: [daemon()] });
-	try {
-		const scope = scopeOf(pi);
-		for (const { id } of await listTerminals(connection, scope)) await closeTerminal(connection, scope, id);
-	} finally {
-		connection.close();
-	}
-}
-
-/** The kept terminals of Pi `pi` on this machine, as a daemon of the test's own lists them. */
-export async function keptOf(pi: WorkspaceId): Promise<Awaited<ReturnType<typeof listTerminals>>> {
-	const connection = new Connection({ command: [daemon()] });
-	try {
-		return await listTerminals(connection, scopeOf(pi));
-	} finally {
-		connection.close();
-	}
-}
-
-/** The kept terminals' scope of Pi `pi` (the host's). */
-export function scopeOf(pi: WorkspaceId): string {
-	return `${terminalsPlugin.id("kept")}:${pi}`;
-}
-
-/** This machine's daemon: the tests need one. */
-function daemon(): string {
-	const found = piEnvDaemons().local;
-	assert.ok(found !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
-	return found;
 }
 
 /** A person put into the project, Editor there (Use on Pi's This device, as a project's Editor has it). */
@@ -159,7 +113,7 @@ export function someone(w: World, name: string): Promise<Person> {
  */
 export async function use(w: World, who: Person, gives: boolean): Promise<void> {
 	await w.server.host.root(async (ctx) => {
-		const things = await ctx.get(ThingsStore, {});
+		const things = await thingsStore(w.server.host, ctx);
 		const party = { kind: "person", person: who.person } as const;
 		const role = gives ? "participant" : "viewer";
 		await things.setRole({ workspace: w.session, party, role, source: BY, by: BY }, ctx);

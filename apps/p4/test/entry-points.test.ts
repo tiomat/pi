@@ -36,7 +36,7 @@ function missing(module: object, surface: object): string[] {
 describe("the entry points", () => {
 	it("`/v1`: Chord's plugin surface less its definers of names, pi-schema's root, and p4's own names", () => {
 		// A plugin names what it declares through `plugin()` (target §2, "Names"); the base declares its `pi.` names with
-		// Chord's definers directly.
+		// Chord's definers directly. A hold's followed members are the base's to work out (`read`, `held.ts`).
 		assert.deepEqual(missing(v1, chord), [
 			"defineColumns",
 			"defineDocument",
@@ -44,6 +44,7 @@ describe("the entry points", () => {
 			"defineMessages",
 			"defineRegistry",
 			"defineTable",
+			"followedNames",
 			"hostKind",
 			"local",
 			"remote",
@@ -56,6 +57,7 @@ describe("the entry points", () => {
 			"AllPeople",
 			"AppliedHost",
 			"ApplyRecord",
+			"ArchivedList",
 			"ArchivedRow",
 			"AssistantEntry",
 			"BACKGROUND_CONTEXT",
@@ -79,6 +81,7 @@ describe("the entry points", () => {
 			"ItemKey",
 			"KindName",
 			"KindView",
+			"LINK_PROTOCOL",
 			"LinkRow",
 			"Locate",
 			"LocateAnswer",
@@ -86,6 +89,7 @@ describe("the entry points", () => {
 			"ManagedByKey",
 			"ManagedRow",
 			"ManagedThingsList",
+			"Me",
 			"MyMarks",
 			"NAME_MAX",
 			"NOT_ASKED",
@@ -146,6 +150,7 @@ describe("the entry points", () => {
 			"ThingPlace",
 			"ThingsList",
 			"ToolResultEntry",
+			"UNINSTALLED",
 			"UserEntry",
 			"VIEW_ID_PATTERN",
 			"ViewId",
@@ -185,11 +190,14 @@ describe("the entry points", () => {
 			"mayMake",
 			"pageBinding",
 			"participant",
+			"partyKey",
 			"plugin",
 			"reaches",
 			"reportError",
+			"reportWarning",
 			"selectBinding",
 			"sessionOf",
+			"sourceKey",
 			"thingsMessages",
 			"toolOfAgent",
 			"touchedWithin",
@@ -201,6 +209,19 @@ describe("the entry points", () => {
 			"withTicks",
 			"wordsOf",
 		]);
+	});
+
+	it("one uuidv7 in every /v1* entry that has one: Chord's, also where pi-ai's root is re-exported whole", () => {
+		// Each entry's export by name, read off the module: the entries' types differ, most have none.
+		const minted = Object.entries({ v1, server, worker, web, testing })
+			.map(([name, entry]) => [name, Reflect.get(entry, "uuidv7")] as const)
+			.filter(([, uuidv7]) => uuidv7 !== undefined);
+		assert.deepEqual(
+			minted.map(([name]) => name),
+			["v1", "server", "worker"],
+		);
+		for (const [name, uuidv7] of minted) assert.equal(uuidv7, chord.uuidv7, name);
+		assert.notEqual(ai.uuidv7, chord.uuidv7);
 	});
 
 	it("`/v1/server`: Chord's HTTP surface, Durable's and pi-ai's roots, and p4's own names", () => {
@@ -287,6 +308,7 @@ describe("the entry points", () => {
 			"piEnvDaemons",
 			"processLock",
 			"pullSession",
+			"radiusGateway",
 			"runsAll",
 			"sameStart",
 			"scanHostKey",
@@ -300,6 +322,7 @@ describe("the entry points", () => {
 			"startMcpSignIn",
 			"startSetOf",
 			"thingAs",
+			"thingIdFor",
 			"thingInterface",
 			"thingServer",
 			"uncrossed",
@@ -321,8 +344,17 @@ describe("the entry points", () => {
 			"FileSyncStateStore",
 			"FlushScheduler",
 			"LocalExecutionEnv",
+			"McpClient",
+			"McpConnectionClosedError",
+			"McpError",
+			"McpHttpError",
+			"McpInitializeRejectedError",
+			"McpSessionExpiredError",
+			"McpTimeoutError",
 			"NodeExecutionEnv",
+			"PipeTransport",
 			"RemoteExecutionEnv",
+			"STATELESS_PROTOCOL_VERSION",
 			"StoreStorage",
 			"WorkerBusy",
 			"WorkerRuntime",
@@ -336,6 +368,7 @@ describe("the entry points", () => {
 			"fitImages",
 			"hold",
 			"imageLimits",
+			"isMcpServerOverride",
 			"loadProvider",
 			"mcpServerSummary",
 			"namespacesOf",
@@ -346,18 +379,20 @@ describe("the entry points", () => {
 			"toCodemodeIdentifier",
 			"toMcpModelContent",
 			"uploadSession",
+			"validateMcpServerConfig",
 			"withChordHost",
 		]);
 	});
 
 	it("`/v1/web`: Chord's React bindings, the icons, and p4's own names", () => {
-		assert.deepEqual(missing(web, react), []);
+		// Chord's hooks over a raw reference stay out: page code holds through `useHeld` and reads its `Held`.
+		assert.deepEqual(missing(web, react), ["useHold", "useLive", "usePageState", "useRefState"]);
 		// Chord's names target §2 promises by name: a reference's events while a component is mounted.
 		assert.equal(typeof web.useEvents, "function");
 		const names = own(web, react);
 		// The icons: components named `<Name>Icon` (a hook such as `useKindIcon` is not one).
 		const isIcon = (name: string) => name.endsWith("Icon") && !name.startsWith("use");
-		assert.equal(names.filter(isIcon).length, 72);
+		assert.equal(names.filter(isIcon).length, 73);
 		assert.deepEqual(
 			names.filter((name) => !isIcon(name)),
 			[
@@ -371,6 +406,7 @@ describe("the entry points", () => {
 				"Components",
 				"ConfirmSheet",
 				"ConversationTranscript",
+				"EVERY_MANAGE",
 				"ErrorLine",
 				"FromLabel",
 				"HereRows",
@@ -388,6 +424,7 @@ describe("the entry points", () => {
 				"MovedNotice",
 				"NotAvailable",
 				"PageConnection",
+				"PageCurrent",
 				"PageHolds",
 				"PageRoot",
 				"PageView",
@@ -419,15 +456,16 @@ describe("the entry points", () => {
 				"WorkspacePages",
 				"WorkspaceTitle",
 				"appNamed",
-				"appOfMove",
 				"appView",
 				"componentOf",
 				"createPortal",
+				"groupRows",
 				"groupView",
 				"headingOf",
 				"homePath",
 				"interfaceHeading",
 				"interfaceViews",
+				"kindGrouping",
 				"locatedThing",
 				"messageOf",
 				"moveOption",
@@ -440,8 +478,9 @@ describe("the entry points", () => {
 				"pluginTitle",
 				"recommendedAt",
 				"redirect",
-				"targetPath",
-				"thingHoldOf",
+				"slotOf",
+				"targetKey",
+				"thingFaceOf",
 				"thingPage",
 				"useAction",
 				"useAgentName",
@@ -453,15 +492,18 @@ describe("the entry points", () => {
 				"useComponent",
 				"useDialog",
 				"useDrawingApp",
+				"useDrawnPage",
 				"useErrorText",
 				"useHeld",
-				"useHeldAll",
-				"useHeldOutcome",
+				"useHeldEach",
 				"useHostedRoute",
 				"useHostedView",
 				"useInviteLinks",
+				"useKindGrouping",
+				"useKindHeading",
 				"useKindIcon",
 				"useLinkHref",
+				"useLinks",
 				"useLocate",
 				"useMakeIn",
 				"useMakeState",
@@ -475,6 +517,8 @@ describe("the entry points", () => {
 				"useOpenThing",
 				"useOpensWith",
 				"useOverriddenStart",
+				"usePageSlot",
+				"usePageStep",
 				"usePageView",
 				"usePathRows",
 				"usePeople",
@@ -489,41 +533,53 @@ describe("the entry points", () => {
 				"useSheet",
 				"useThing",
 				"useThingAs",
-				"useThingHold",
+				"useThingFaces",
 				"useThings",
 				"useViewChoices",
-				"useViewHost",
 				"useViewOrder",
 				"useWorkspace",
 				"useWorkspaceDrag",
-				"useWorkspaceIf",
+				"workspaceFaceOf",
 				"workspacePage",
 				"workspaceView",
 			],
 		);
 	});
 
-	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids", () => {
+	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids, places, waits, kind server, things store, page world, other plugins' facets, a target's full address", () => {
 		assert.deepEqual(own(testing), [
 			"BROWSER_SKIP",
 			"Browser",
 			"DESKTOP",
 			"PHONE",
+			"Place",
 			"ROOT_CONVERSATION",
 			"SHOTS",
 			"TEST_MODEL_PROVIDER",
+			"TEST_PLACES",
+			"builtInPlugin",
 			"callAnswer",
+			"callsAnswer",
 			"ids",
+			"kindServer",
 			"machineConnectorCases",
 			"modelProviderCases",
 			"openPage",
 			"owner",
+			"pageWorld",
 			"person",
+			"pluginFacet",
+			"refused",
+			"runTool",
+			"targetPath",
 			"testHarness",
 			"testModelProvider",
 			"testPlugin",
 			"testServer",
+			"thingsStore",
+			"toolNames",
 			"vaultBackendCases",
+			"within",
 			"workerScripts",
 		]);
 	});

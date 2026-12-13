@@ -11,8 +11,11 @@ import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chor
 import type { Context } from "@earendil-works/chord/context";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import type { P4Principal } from "../../app.ts";
-import type { SessionId } from "./ids.ts";
+import type { SessionId } from "./shared/ids.ts";
 
+// Chord's `uuidv7`, `/v1`'s: it takes the place of pi-ai's (its root is re-exported whole below), so every `/v1*` entry
+// gives the same function, one generator for the ids p4 and its plugins mint (pi-ai and Durable keep their own).
+export { uuidv7 } from "@earendil-works/chord";
 // Chord's sync layer, for the backup plugin's worker facet: uploads from a store's outbox.
 export {
 	FileSyncStateStore,
@@ -54,19 +57,33 @@ export {
 } from "@earendil-works/pi-env";
 // pi-mcp's tool helpers, for the MCP servers' tools in code mode (the mcp plugin's part): a tool's name as pi names it,
 // a server's one-line summary, a tool's input schema as a tool declares it, its result's schema, and its result as
-// model content.
+// model content. Its client over a program's pipes, for the stdio servers of `mcp.json` files the worker starts where
+// the agents work, with the errors a failed connect tells apart (all those the server's API has, so the mcp plugin's
+// problems read the same on both sides); and the check of an `mcpServers` entry.
 export {
 	type CallToolResult,
 	createMcpResultSchema,
 	createMcpToolName,
+	isMcpServerOverride,
+	McpClient,
+	McpConnectionClosedError,
+	McpError,
+	McpHttpError,
+	McpInitializeRejectedError,
+	type McpPipe,
+	McpSessionExpiredError,
+	McpTimeoutError,
 	mcpServerSummary,
 	normalizeMcpInputSchema,
+	PipeTransport,
+	STATELESS_PROTOCOL_VERSION,
 	toMcpModelContent,
+	validateMcpServerConfig,
 } from "@earendil-works/pi-mcp";
 export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
-export { admitBySessionAccess } from "./admit-by-session-access.ts";
-export { chord, hold, withChordHost } from "./chord-scope.ts";
-export { loadProvider } from "./providers.ts";
+export { loadProvider } from "./shared/providers.ts";
+export { admitBySessionAccess } from "./worker/admit-by-session-access.ts";
+export { chord, hold, withChordHost } from "./worker/chord-scope.ts";
 
 /** A session worker's process values, for plugins: what only the base has. */
 export type WorkerRuntime = {

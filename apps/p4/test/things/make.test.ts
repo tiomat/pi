@@ -9,7 +9,8 @@
 // unregistered kind and two of one kind refused with nothing written; a starter thing (`fixed: false`) an ordinary
 // thing after it; a private make in one commit; the workspace kind's requirements. A make's `making` job only where a
 // make that doesn't stand has something to clear: an area's make is one commit with none, a workspace kind
-// with `making` and `deleted` is written down and its `deleted` runs after a refused commit.
+// with `making` and `deleted` is written down and its `deleted` runs after a refused commit. A made thing's or
+// workspace's id is a UUIDv7: ids sort in the order they were made.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
@@ -39,7 +40,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { Gives, thingServer, workspaceServer } from "@earendil-works/p4/v1/server";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { ids, within } from "@earendil-works/p4/v1/testing";
 import { type KindHook, KindHooks, ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
 import { type MakeStore, make as makeFrom } from "../../src/things/make.ts";
 import { PendingMakesRun } from "../../src/things/pending-makes.ts";
@@ -48,7 +49,7 @@ import { NO_PARENT } from "../../src/things/tables.ts";
 import { TreeWrites } from "../../src/things/tree.ts";
 import { defineWorkspace, type WorkspaceKindInfo } from "../../src/things/workspace.ts";
 import { World } from "../../src/things/world.ts";
-import { eventually, within } from "../until.ts";
+import { eventually } from "../until.ts";
 import {
 	Badge,
 	BOARD_PATH,
@@ -168,6 +169,21 @@ async function refusal(promise: Promise<unknown>): Promise<string> {
 	}
 	throw new Error("refusal: it was not refused");
 }
+
+/** A UUIDv7's text: version 7, variant 10. */
+const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+describe("the ids a make gives", () => {
+	it("are UUIDv7s: workspaces and things made one after another sort in the order they were made", async () => {
+		const made: string[] = [];
+		for (const name of ["a", "b", "c"]) {
+			made.push(await plain(pi, name));
+			made.push(await store.make({ kind: Seeded.name, name, workspace: pi, input: {}, by: BY }, context));
+		}
+		for (const id of made) assert.match(id, UUID_V7);
+		assert.deepEqual([...made].sort(), made);
+	});
+});
 
 describe("a make over the wire", () => {
 	it("makes only what `makes` offers, as its caller (the maker's rows), with `makeThing` granted while it offers anything", async () => {

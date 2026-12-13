@@ -28,8 +28,9 @@ import {
 	ROOT_CONVERSATION,
 	SHOTS,
 	type Viewport,
+	within,
 } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
+import { eventually } from "../../../test/until.ts";
 import { SessionWorkspace } from "../contract.ts";
 import { AgentStore } from "../store.ts";
 
@@ -37,7 +38,7 @@ import { AgentStore } from "../store.ts";
 const LINE = "[data-sessions-where]";
 
 /** The picker's line under the session's title (Configure). */
-const PICKER = "[data-coding-session-header] [data-sessions-location]";
+const PICKER = "[data-title-bar] [data-sessions-location]";
 
 /** A phone's and a desktop's widths for the shots. */
 const NARROW: Viewport = { ...PHONE, width: 400 };

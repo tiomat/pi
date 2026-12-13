@@ -2,19 +2,32 @@
 // instance per page. Chord's React bindings, the page's one slot (`PageRoot`, the chrome plugin fills it), the
 // connection state, the components plugins offer each other as typed tokens (`plugin(...).component`, `Components`,
 // `useComponent`), named contexts (`namedContext`: one context per name whichever copy of a contract asks), the page's
-// address (`route.ts`: `Target`, `Route`, `useRoute`, `targetPath`, `navigate`, `redirect`, `ViewRoute`, `RouteShape`,
-// `OnPiece`), the link base (`link.ts`), sheets, popups and the viewport, the icons p4 offers, and the things layer's
-// page side (target §18-§21: `thingPage`, `appView`, the view host, the row components and hooks the things pages and
-// apps use). Built-in plugins' web contracts are `@earendil-works/p4/v1/web/<plugin>`. Browser only.
+// address (`route.ts`: `Target`, `Route`, `useRoute`, `homePath`, `navigate`, `redirect`, `ViewRoute`, `RouteShape`,
+// `OnPiece`; links to a target are the things layer's `useLinks`), the link base (`web/links.ts`), sheets, popups and the viewport, the icons p4 offers, and the things
+// layer's page side (target §18-§21: `thingPage`, `appView`, the view host, the row components and hooks the things
+// pages and apps use). Built-in plugins' web contracts are `@earendil-works/p4/v1/web/<plugin>`. Browser only.
 
-/// <reference path="./css.d.ts" />
+/// <reference path="./web/css.d.ts" />
 
 import { type ConnectionState, defineRegistry, type TableItem } from "@earendil-works/chord";
 import { useRegistry } from "@earendil-works/chord/react";
 import { type ComponentType, createElement, type FunctionComponent, type ReactNode, useEffect } from "react";
 import { BACKGROUND_CONTEXT, type Plugin, reportError, plugin as sharedPlugin } from "./index.ts";
+import { definePageSlot, type PageSlot, type PageSlotOptions, type SlotValue } from "./web/page-slot.ts";
 
-export * from "@earendil-works/chord/react";
+// Chord's React bindings a page uses beside p4's holds: the host, member watches and events, registries, messages.
+// Chord's `useHold`, `useLive`, `useRefState` and `usePageState` are not the page's: a page holds through `useHeld`
+// (a `Hold`), and keeps state across a plugin reload in a page slot (`pageSlot`).
+export {
+	type ExternalStore,
+	HostProvider,
+	useEvents,
+	useHost,
+	useMessages,
+	useRegistry,
+	useWatch,
+	watchStore,
+} from "@earendil-works/chord/react";
 // The icons p4 offers web facets, by name: Elanor's whole set would weigh 695 KB gzipped in every page, so a plugin
 // imports icons from here (one outside the set fails its type check) and a new one is an API addition.
 export {
@@ -40,6 +53,7 @@ export {
 	ComputerIcon,
 	ContentCopyIcon,
 	DarkModeIcon,
+	DataObjectIcon,
 	DeleteIcon,
 	DescriptionIcon,
 	DockToRightIcon,
@@ -111,7 +125,6 @@ export { appNamed } from "../../things/app-order.ts";
 // The things layer on the page beyond its contract: what a plugin drawing its own things pages uses (the settings rows'
 // props, the registries kinds register their pages in, the holds, a move asked of the base).
 export {
-	type Action,
 	ActionRow,
 	type Added,
 	AddThing,
@@ -119,12 +132,12 @@ export {
 	type AppProps,
 	Apps,
 	type AppView,
-	appOfMove,
 	appView,
 	ChoiceList,
 	ChoiceRow,
 	ConfirmSheet,
 	type ConfirmSheetProps,
+	type Destination,
 	type DraggedWorkspace,
 	type DragProps,
 	ErrorLine,
@@ -135,12 +148,12 @@ export {
 	HostedView,
 	type HostedViewProps,
 	InputRow,
-	type InterfaceHold,
 	type InterfaceView,
 	type InterfaceViewProps,
 	Invite,
 	interfaceHeading,
 	interfaceViews,
+	type Links,
 	type ListFrom,
 	type ListKind,
 	type ListScreen,
@@ -163,9 +176,9 @@ export {
 	moveOption,
 	type Names,
 	NotAvailable,
-	type OpensWithRow,
 	type OverriddenStart,
 	type PageContent,
+	PageCurrent,
 	type PagedHold,
 	type PageHoldEntry,
 	PageHolds,
@@ -199,6 +212,7 @@ export {
 	type RowSheetProps,
 	SearchField,
 	Settings,
+	type SettingsManage,
 	type SettingsTarget,
 	Share,
 	SheetFrame,
@@ -206,7 +220,8 @@ export {
 	type Shown,
 	SwitchRow,
 	TextRow,
-	type ThingHold,
+	type ThingFace,
+	type ThingManage,
 	ThingPart,
 	type ThingPartProps,
 	type ThingSettingsProps,
@@ -215,14 +230,16 @@ export {
 	type TitleGear,
 	TitleRow,
 	type TitleRowProps,
+	targetKey,
 	thingPage,
-	useAction,
 	useAgentName,
 	useArchived,
+	useDrawnPage,
 	useErrorText,
 	useHostedRoute,
 	useHostedView,
 	useKindIcon,
+	useLinks,
 	useLocate,
 	useMakeIn,
 	useMakeState,
@@ -232,6 +249,7 @@ export {
 	useMoveDrop,
 	useNames,
 	useOverriddenStart,
+	usePageStep,
 	usePageView,
 	usePathRows,
 	usePeople,
@@ -241,7 +259,6 @@ export {
 	useThingAs,
 	useThings,
 	useViewChoices,
-	useViewHost,
 	useViewOrder,
 	useWorkspace,
 	useWorkspaceDrag,
@@ -253,6 +270,7 @@ export {
 	type WholeHold,
 	type WorkspaceDrag,
 	type WorkspaceDropTarget,
+	type WorkspaceFace,
 	type WorkspacePageParts,
 	WorkspaceTitle,
 	type WorkspaceView,
@@ -262,6 +280,15 @@ export {
 } from "../../things/contract.web.ts";
 export { useDialog } from "../../things/dialog.ts";
 export { InHostedView } from "../../things/hosted-view-scope.ts";
+export {
+	type GroupedRows,
+	groupRows,
+	type KindGroup,
+	type KindGrouping,
+	type KindGroupingInputs,
+	kindGrouping,
+	useKindGrouping,
+} from "../../things/kind-groups.ts";
 export {
 	useAgentsPicker,
 	useAllGroups,
@@ -292,28 +319,43 @@ export type {
 } from "../../things/row-tokens.ts";
 export { CheckRow, type PickOption } from "../../things/row-tokens.ts";
 export {
+	EVERY_MANAGE,
 	headingOf,
+	type InterfaceHeading,
 	InterfaceHeadings,
+	type ThingFaceShown,
 	ThingPages,
-	thingHoldOf,
-	useThingHold,
-	useWorkspaceIf,
+	thingFaceOf,
+	useKindHeading,
+	useThingFaces,
+	type WorkspaceFaceShown,
 	WorkspacePages,
+	workspaceFaceOf,
 } from "../../things/thing-page.ts";
 export { KindMake } from "../../things/thing-part.ts";
 export { type Move, type MoveDestination, type MoveRead, useMove } from "../../things/use-move.ts";
 export { useOpensWith } from "../../things/use-opens-with.ts";
 export { useOpenThing } from "../../things/use-view-order.ts";
 export { useDrawingApp } from "../../things/view-host.ts";
-export { type Follow, type FollowOptions, type HeldOutcome, useHeld, useHeldAll, useHeldOutcome } from "./held.ts";
-export { LinkBase, useLinkHref } from "./link.ts";
-export { namedContext } from "./named.ts";
+export type { Access, Held, PlainAccess, Read, ReadData, StateName, ValueOf } from "./web/access.ts";
+export { type Action, type Result, useAction } from "./web/action.ts";
+export { type Hold, useHeld, useHeldEach } from "./web/held.ts";
+export { LinkBase, useLinkHref } from "./web/links.ts";
+export { namedContext } from "./web/named.ts";
+export {
+	type PageSlot,
+	type PageSlotOptions,
+	type SlotHandle,
+	type SlotStorage,
+	type SlotValue,
+	slotOf,
+	usePageSlot,
+} from "./web/page-slot.ts";
 // The Pi mark, the pixel π: the chrome's way Home and the coding app's start.
-export { PiMark } from "./pi-mark.ts";
-export { type Popup, usePopup } from "./popup.ts";
+export { PiMark } from "./web/pi-mark.ts";
+export { type Popup, usePopup } from "./web/popup.ts";
 export {
 	type AppChoice,
-	type Face,
 	homePath,
 	navigate,
 	type OnPiece,
@@ -321,13 +363,12 @@ export {
 	type RouteShape,
 	redirect,
 	type Target,
-	targetPath,
 	useRoute,
 	useScreenId,
 	type ViewRoute,
-} from "./route.ts";
-export { type Sheet, useSheet } from "./sheet.ts";
-export { useNarrowViewport } from "./viewport.ts";
+} from "./web/route.ts";
+export { type Sheet, useSheet } from "./web/sheet.ts";
+export { useNarrowViewport } from "./web/viewport.ts";
 
 /**
  * The page's root: the one component the base renders inside the page's host (the chrome plugin's: the top bar, the
@@ -351,6 +392,8 @@ export function plugin<const P extends string>(name: P): WebPlugin<P> {
 		...made,
 		component: <Props extends object>(short: string) => defineComponent<Props>(made.id(short)),
 		sidePart: <V>(short: string): SidePartToken<V> => ({ part: made.id(short) }),
+		pageSlot: <T extends SlotValue>(short: string, options: PageSlotOptions<T>) =>
+			definePageSlot(made.id(short), options),
 	};
 }
 
@@ -367,6 +410,11 @@ export type WebPlugin<P extends string> = Plugin<P> & {
 	component<Props extends object>(short: string): ComponentToken<Props> & FunctionComponent<Props>;
 	/** A side entry's token named `<plugin>.<short>`, its piece holding a `V` (target §18, `SessionParts`). */
 	sidePart<V>(short: string): SidePartToken<V>;
+	/**
+	 * A page slot named `<plugin>.<short>`: data kept for the page's life across plugin reloads, at its first `initial`
+	 * per part; with `stored`, in browser storage per person and device too (`usePageSlot`, `slotOf`).
+	 */
+	pageSlot<T extends SlotValue>(short: string, options: PageSlotOptions<T>): PageSlot<T>;
 };
 
 /**
