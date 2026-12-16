@@ -3,17 +3,14 @@
 // sign-in token for the current link's, a 403 for any other), answers `/_p4/signed-in` as p4 does (200 to a sign-in it
 // gave and did not revoke, as `Bearer`; 401 otherwise, a document without one too), and answers every other request
 // with an empty document, as a p4 whose page has not rendered yet would look to the app, which records the sign-in it
-// read at its start (`window.signInAtStart`, as p4's page head reads it) and, holding none, runs the signed-out page's
-// script as p4's base does (`SignedOutPageScripts`; it says `signedOut` to a host naming `signIn`); and
-// (`/stand-in.html`: the bridge's shared stand-in page, with its script `/stand-in.js`, Fixture.swift;
-// `/stand-in-signed-out.js`, the signed-out page's script; `/cut`: the start of one, then the connection reset;
-// `/cut-once`: so the first time, then the empty document; `/stall`: the start of one, never the rest; `/garbled`: the
-// start of one, then what is no HTTP; `/redirect-loop`: a redirect to itself; `/alert`: a document that alerts as it
-// starts; the root is the stand-in page too if asked for), recording each document's path and each sign-in it was asked
-// about. Its answers can be held back (`hold`, all but the sign-in's document, to keep a navigation provisional;
-// `holdSignInDocument`, that one alone; `holdRedeems`, the owner links' posts; `holdChecks`, a sign-in's checks), its
-// pages made unreachable (`resetPages`, all but the sign-in's document), and its status said as a starting Pi's
-// (`answerStarting`).
+// read at its start (`window.signInAtStart`, as p4's page head reads it); and (`/cut`: the start of one, then the
+// connection reset; `/cut-once`: so the first time, then the empty document; `/stall`: the start of one, never the
+// rest; `/garbled`: the start of one, then what is no HTTP; `/redirect-loop`: a redirect to itself; `/alert`: a
+// document that alerts as it starts), recording each document's path and each sign-in it was asked about. Its answers
+// can be held back (`hold`, all but the sign-in's document, to keep a navigation provisional; `holdSignInDocument`,
+// that one alone; `holdRedeems`, the owner links' posts, the first ones let through by `letRedeemsThrough`;
+// `holdChecks`, a sign-in's checks; `holdOwnerLinks`, the channel's owner links), its pages made unreachable
+// (`resetPages`, all but the sign-in's document), and its status said as a starting Pi's (`answerStarting`).
 
 import AppKit
 import Darwin
@@ -29,8 +26,6 @@ final class TestPi: Sendable {
 	let port: Int
 	private let state = Mutex(State())
 	private let links: Links
-	/// Whether the root is the stand-in page.
-	private let standInRoot: Bool
 	/// What its command channel answers.
 	private let answers: ChannelAnswers
 	/// Its listeners, until each stopped.
@@ -42,6 +37,8 @@ final class TestPi: Sendable {
 		var holding = false
 		var holdingSignInDocument = false
 		var holdingRedeems = false
+		/// How many posts get through while redeems are held.
+		var redeemsThrough = 0
 		var redeemPosts = 0
 		/// The sign-in whose checks are held back, if any.
 		var heldCheck: String?
@@ -59,9 +56,8 @@ final class TestPi: Sendable {
 	/// The data directory the app is given.
 	var dataDirectory: URL { channel.directory }
 
-	/// A stand-in Pi whose root is the empty document, or the bridge's stand-in page (`standInRoot`).
-	init(standInRoot: Bool = false) throws {
-		self.standInRoot = standInRoot
+	/// A stand-in Pi whose pages are the empty document.
+	init() throws {
 		let (fd, port) = try Loopback.listening()
 		self.port = port
 		let answers = ChannelAnswers(port: port)
@@ -84,6 +80,7 @@ final class TestPi: Sendable {
 					return
 						#"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1}"#
 				}
+				while answers.holdingLinks.withLock({ $0 }) { usleep(10_000) }
 				return #"{"kind":"answer","value":"http://127.0.0.1:\#(port)/_p4/sign-in/owner/#\#(links.next())"}"#
 			}
 		} catch {
@@ -124,8 +121,11 @@ final class TestPi: Sendable {
 	private func serve(_ head: String, _ client: Int32) {
 		let response: Data
 		if head.hasPrefix("POST /_p4/sign-in/owner/ ") {
-			state.withLock { $0.redeemPosts += 1 }
-			while state.withLock({ $0.holdingRedeems && $0.serving }) { usleep(10_000) }
+			let post = state.withLock { state in
+				state.redeemPosts += 1
+				return state.redeemPosts
+			}
+			while state.withLock({ $0.holdingRedeems && post > $0.redeemsThrough && $0.serving }) { usleep(10_000) }
 			response = Data(signIn(head, client).utf8)
 		} else if head.hasPrefix("GET \(Self.signedIn) "), let bearer = Self.bearer(in: head) {
 			state.withLock { $0.asked.append(bearer) }
@@ -177,10 +177,6 @@ final class TestPi: Sendable {
 				response = Self.ok(
 					"text/html",
 					Data("<!doctype html><title>Frame</title><script>alert('from the frame')</script>".utf8))
-			} else if let file = Self.standIn[path == "/" && standInRoot ? "/stand-in.html" : path],
-				let body = try? Data(contentsOf: hostBridgeFixture.appending(path: file.name))
-			{
-				response = Self.ok(file.type, body)
 			} else {
 				response = Self.ok("text/html", Data(Self.emptyDocument.utf8))
 			}
@@ -212,20 +208,10 @@ final class TestPi: Sendable {
 		setsockopt(client, SOL_SOCKET, SO_LINGER, &linger, socklen_t(MemoryLayout<linger>.size))
 	}
 
-	/// The empty document: it records the sign-in it read at its start, as p4's page head reads it, and with none runs
-	/// the signed-out page's script in its head, as p4's base does (ERNDL-1474, section 6).
-	///
-	/// It records the kinds of the messages its page posts to the app (`window.posted`).
+	/// The empty document: it records the sign-in it read at its start, as p4's page head reads it.
 	private static let emptyDocument = #"""
 		<!doctype html><title>Pi</title><script>
-		window.posted = [];
-		const handler = window.webkit?.messageHandlers?.piHost;
-		if (handler) {
-			const post = handler.postMessage.bind(handler);
-			handler.postMessage = (message) => { window.posted.push(message?.kind); return post(message); };
-		}
 		window.signInAtStart = localStorage.getItem("pi.sign-in");
-		if (window.signInAtStart === null) document.write('<script src="/stand-in-signed-out.js"></scr' + 'ipt>');
 		</script><div id=root></div>
 		"""#
 
@@ -245,12 +231,6 @@ final class TestPi: Sendable {
 			: "HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain\r\n"
 				+ "Content-Length: 12\r\nConnection: close\r\n\r\nUnauthorized"
 	}
-
-	/// The shared stand-in's files by path, each with its type: p4's real page bridge in a small page.
-	private static let standIn: [String: (name: String, type: String)] = [
-		"/stand-in.html": ("stand-in.html", "text/html"), "/stand-in.js": ("stand-in.js", "text/javascript"),
-		"/stand-in-signed-out.js": ("stand-in-signed-out.js", "text/javascript"),
-	]
 
 	/// An answer with `body` of `type`.
 	private static func ok(_ type: String, _ body: Data) -> Data {
@@ -344,6 +324,17 @@ final class TestPi: Sendable {
 		state.withLock { $0.holdingRedeems = held }
 	}
 
+	/// While redeems are held, lets the posts numbered up to `count` through: the first `count` posts are answered.
+	func letRedeemsThrough(_ count: Int) {
+		state.withLock { $0.redeemsThrough = count }
+	}
+
+	/// Holds the channel's answers to owner link asks back (`true`) or lets them go: the link is handed out only once
+	/// let go.
+	func holdOwnerLinks(_ held: Bool) {
+		answers.holdingLinks.withLock { $0 = held }
+	}
+
 	/// Resets the connection of every document request but the sign-in's (`/_p4/signed-in`) from now on, with no answer
 	/// (`true`): its page cannot be reached, though its channel and its sign-in answer.
 	func resetPages(_ reset: Bool) {
@@ -358,6 +349,7 @@ final class TestPi: Sendable {
 				return state.serving
 			})
 		else { return }
+		answers.holdingLinks.withLock { $0 = false }
 		// A wait that blocks a thread has a deadline of its own (README, "How the tests are written").
 		if listeners.wait(timeout: .now() + 10) == .timedOut {
 			Issue.record("the stand-in Pi's listeners did not stop")
@@ -396,6 +388,8 @@ private final class ChannelAnswers: Sendable {
 	let starting = Mutex(false)
 	/// How many of the next requests to leave unanswered.
 	let silent = Mutex(0)
+	/// Whether owner link asks wait before they are answered.
+	let holdingLinks = Mutex(false)
 
 	init(port: Int) {
 		self.port = Mutex(port)
@@ -467,18 +461,5 @@ extension NSView {
 	/// The first web view in this view, if any.
 	var anyWebView: WKWebView? {
 		webView { _ in true }
-	}
-}
-
-extension WKWebView {
-	/// Has WebKit draw this web view's frames also while it finds the window occluded (behind other windows, or on
-	/// another Space, as the tests' windows are): the stand-in page says `ready` only once its frames are on screen.
-	///
-	/// WebKit's own switch, as its own tests use it (no public API turns it off).
-	func drawWhileOccluded() throws {
-		let occlusion = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
-		try #require(responds(to: occlusion))
-		typealias Setter = @convention(c) (AnyObject, Selector, Bool) -> Void
-		unsafeBitCast(method(for: occlusion), to: Setter.self)(self, occlusion, false)
 	}
 }

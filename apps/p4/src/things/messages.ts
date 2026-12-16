@@ -18,7 +18,14 @@ export const messages = thingsPlugin.messages({
 		// A screen names a Selection no plugin registers now (its plugin uninstalled, or not yet loaded).
 		selectionUnknown: "This list isn't available.",
 		selectionOwners: "Only an owner may see this list.",
+		// A `TargetNames` chunk past its bound: the page's hook never sends one.
+		targetNamesTooMany: "Too many names asked at once.",
 		catchingUp: "This was just updated. Try again in a moment.",
+		// A restore under way (`restores.ts`): the Pi takes no change until it is done.
+		restoreInProgress: "A restore is in progress: Pi takes no changes until it is done.",
+		restoreUnderway: "A restore is already under way.",
+		// A failure with no words of its own that can't be made text either (`useErrorText`): a call still says it failed.
+		unknownError: "Something went wrong.",
 		// A thing an agent's tool can't open by id: gone, of another kind, or no role where it is (one text for all).
 		notReachable: "This can't be reached from here.",
 		tickPresent: "Present",
@@ -30,19 +37,23 @@ export const messages = thingsPlugin.messages({
 		tickSetHome: "Set the home for everyone",
 		tickChange: "Manage the group",
 		notOffered: "This person can't be added here: give them a role in a place you share first, or invite them.",
+		groupNotOffered: "This roster group is not available for new access. Choose another recipient.",
 		markBelow: "A newer value was already saved here.",
 		groupNotManaged: "This group's members are changed by its manager, not here.",
 		ownersOnly: "Only an owner can do this.",
 		ownerNotRemoved: "Owners can't be removed here.",
+		personPluginManaged: "This person is managed by a plugin.",
+		machineOwnerStays: "This Pi's own owner stays an owner: the owner link signs in as them.",
 		fromAboveOnly: "Only inherited things can be disabled or enabled here.",
 		// Target §11: a workspace whose agents hold a role outside it stays Private until those rows are gone.
 		staysPrivate: "This stays Private while its agents have a role outside it.",
-		ownerRow: "The owner's role in Pi comes with being an owner: it can't be changed here.",
+		ownerRow: "An owner's role in Global comes with being an owner: it can't be changed here.",
+		roleUnknown: "This role isn't offered here.",
 		leafHoldsNoWorkspaces: "This holds no workspaces.",
+		appliesOnlyBelow: "This only applies to workspaces made below it, and this place holds none.",
 		mayNotMake: "You may not make this here.",
 		makePeopleOnly: "Only people make this: ask a person.",
 		makeAgentsNoUse: "Agents can't use this kind, so they don't make it.",
-		makeOneHere: "This place already has one: edit it.",
 		makeNeedsViewer: "This needs Viewer here.",
 		makeNeedsParticipant: "This needs Participant here.",
 		makeNeedsEditor: "This needs Editor here.",
@@ -68,6 +79,39 @@ export const messages = thingsPlugin.messages({
 		groupOutsideSubtree: "This group belongs to another workspace: it can be used only there and below it.",
 		notHere: "This is not here.",
 		close: "Close",
+		// Device policy (`policy.ts`): `by` is the layer that refuses ("admin", "organization", "pi"; "" none named).
+		policyNoMake: (by: string): string =>
+			by === "organization"
+				? "Your organization's policy doesn't allow making this."
+				: "Device policy doesn't allow making this.",
+		policyNotListed: (by: string): string =>
+			by === "organization"
+				? "Your organization's policy only allows what its files list."
+				: "Device policy only allows what its files list.",
+		policyNotAllowed: (by: string): string =>
+			by === "organization" ? "Not allowed by your organization's policy" : "Not allowed by device policy",
+		policyBeingChecked: "Being checked",
+		policyInvalid: (by: string): string =>
+			by === "organization"
+				? "Your organization's policy for this can't be applied, so it isn't available."
+				: "Device policy for this can't be applied, so it isn't available.",
+		policyGone: "This is gone.",
+		policyUnregistered: "Not available while its plugin isn't loaded.",
+		policyLocked: (by: string): string =>
+			by === "pi"
+				? "Set in pi.json"
+				: by === "organization"
+					? "Set by your organization's policy"
+					: "Set by device policy",
+		policyUnavailable: "The policy isn't applied yet. Try again in a moment.",
+		policyNotAppliedHere: "Not applied here",
+		policyLayerUnreadable: (by: string): string =>
+			by === "organization"
+				? "Your organization's policy can't be read: what it restricts isn't available."
+				: "Device policy can't be read: what it restricts isn't available.",
+		policyBadMatcher: "Not a web address with a host: the kind isn't available.",
+		policyWorkspaceKind: "Workspace kinds can't be restricted.",
+		policyNotRestrictable: "This kind can't be restricted.",
 		// A rename refused (the title renamed in place, `thing-title.tsx`).
 		renameFailed: (why: string) => `That didn't work: ${why}`,
 	},

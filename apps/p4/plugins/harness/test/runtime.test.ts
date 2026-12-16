@@ -30,7 +30,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import type { MentionTypeName } from "@earendil-works/p4/v1/mentions";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
 import {
 	AgentDoc,
@@ -107,7 +107,7 @@ type Own = NonNullable<ReturnType<KnownSettings["conversations"]["get"]>>;
 const CALLER = createContextKey<object>("test caller");
 
 /** A model provider the models get later (its thing's id is its provider's name). */
-const LATE = ids.thing("late-1", ModelProviderV1);
+const LATE = ids.thing("late-1", ModelProviderV2);
 
 /** Whether Durable's scheduling runs (work resumed). */
 const scheduling = async (w: HarnessWorld) => (await (await w.harness(context)).durable.inspect(context)).scheduling;
@@ -487,13 +487,14 @@ describe("the always-installed extensions", () => {
 			() => extensions(harness),
 			(installed) => installed.some(({ name }) => name === "test.later"),
 		);
-		// Installed at open after code mode and the senders section (and the things plugin's own) and before the
-		// one-shot replies' task and image fitting; one added later appends, those two moving back behind it.
+		// Installed after code mode, senders, handoff and the things plugin's own, before one-shot replies and image
+		// fitting; one added later appends, those last two moving back behind it.
 		assert.deepEqual(
 			(await extensions(harness)).map(({ name }) => name),
 			[
 				"codemode",
 				"pi.harness.inputs",
+				"pi.harness.handoff",
 				"pi.harness.things",
 				"test.first",
 				"test.later",
@@ -1023,31 +1024,36 @@ describe("a send's mentions", () => {
 		);
 	});
 
-	it("with no holding in time: expanded at the deadline, with no session to read", { timeout: 30_000 }, async () => {
-		const reported = mock.method(console, "error", () => {});
-		try {
-			world = await harnessWorld(context, { settings: SETTINGS });
-			const harness = await world.harness(context);
-			const seen: { late: boolean; session: boolean }[] = [];
-			await harness.submit(
-				undefined,
-				{
-					text: "@Plan",
-					requestId: "r-absent",
-					author: SENDER,
-					mentions: async (deadline) => {
-						seen.push({ late: deadline <= Date.now(), session: harness.objects !== undefined });
-						return { text: "@Plan", mentions: [expansionOf("Plan", [{ type: "text", text: "nothing" }])] };
+	// Waits out `READY_MS` (10 s): a slow case, every gate runs it in a lane of its own.
+	it(
+		"with no holding in time: expanded at the deadline, with no session to read (slow)",
+		{ timeout: 30_000 },
+		async () => {
+			const reported = mock.method(console, "error", () => {});
+			try {
+				world = await harnessWorld(context, { settings: SETTINGS });
+				const harness = await world.harness(context);
+				const seen: { late: boolean; session: boolean }[] = [];
+				await harness.submit(
+					undefined,
+					{
+						text: "@Plan",
+						requestId: "r-absent",
+						author: SENDER,
+						mentions: async (deadline) => {
+							seen.push({ late: deadline <= Date.now(), session: harness.objects !== undefined });
+							return { text: "@Plan", mentions: [expansionOf("Plan", [{ type: "text", text: "nothing" }])] };
+						},
 					},
-				},
-				context,
-			);
-			assert.deepEqual(seen, [{ late: true, session: false }]);
-			assert.ok(reported.mock.callCount() > 0, "the missing holding is reported");
-		} finally {
-			mock.restoreAll();
-		}
-	});
+					context,
+				);
+				assert.deepEqual(seen, [{ late: true, session: false }]);
+				assert.ok(reported.mock.callCount() > 0, "the missing holding is reported");
+			} finally {
+				mock.restoreAll();
+			}
+		},
+	);
 
 	it("a cancelled send places nothing: the expansion's context ends with it", async () => {
 		world = await harnessWorld(context, {
@@ -1907,8 +1913,9 @@ describe("deadlines at a restart", () => {
 });
 
 describe("the ready bound", () => {
+	// Waits out `READY_MS` (10 s): a slow case, every gate runs it in a lane of its own.
 	it(
-		"bounds the whole wait: past READY_MS work resumes and a submit goes on, reported",
+		"bounds the whole wait: past READY_MS work resumes and a submit goes on, reported (slow)",
 		{ timeout: 30_000 },
 		async () => {
 			const reported: string[] = [];
@@ -2996,8 +3003,8 @@ describe("a tool's environment", () => {
 	});
 });
 
-describe("a run's location (ERNDL-1417)", () => {
-	it("stays where the run started for its later tool calls; the next run starts where the conversation was moved", async () => {
+describe("where a conversation works", () => {
+	it("moves at once: a run under way takes the new place from its next tool call, and the next run starts there", async () => {
 		const Files = testNames.thing("files", { version: 1, ticks: {}, input: obj({}) });
 		const START = { machine: ids.thing("box", MachineV1), folder: ids.folder("/start") };
 		const MOVED = { machine: ids.thing("box", MachineV1), folder: ids.folder("/moved") };
@@ -3013,7 +3020,7 @@ describe("a run's location (ERNDL-1417)", () => {
 			execute: async (_args, api) => {
 				seen.push(api.env?.cwd);
 				said.push((await world!.harness(context)).locations.value[ROOT_CONVERSATION]?.folder);
-				// The first call moves the session: its run's later calls stay.
+				// The first call moves the session: the run's next call works in the new place.
 				if (seen.length === 1) world!.settle({ ...SETTINGS, location: MOVED });
 				return { output: [{ type: "text", text: "ok" }] };
 			},
@@ -3039,13 +3046,11 @@ describe("a run's location (ERNDL-1417)", () => {
 		]);
 		const first = await harness.submit(undefined, { text: "one", requestId: "run-1", author: SENDER }, context);
 		assert.equal(await settled(harness, first), "done");
-		assert.deepEqual(seen, ["/start", "/start"], "the run under way keeps its folder after the move");
-		assert.deepEqual(said, ["/start", "/start"], "`locations` names the run's pinned folder while it runs");
-		// The run ended: its pin went, so the conversation works where it is wanted.
-		await until(harness.locations, (now) => now[ROOT_CONVERSATION]?.folder === "/moved", within("unpinned", context));
+		assert.deepEqual(seen, ["/start", "/moved"], "the run under way works in the new folder from its next call");
+		assert.deepEqual(said, ["/start", "/moved"], "`locations` names where it works now");
 		const second = await harness.submit(undefined, { text: "two", requestId: "run-2", author: SENDER }, context);
 		assert.equal(await settled(harness, second), "done");
-		assert.deepEqual(seen, ["/start", "/start", "/moved"], "the next run starts in the new folder");
+		assert.deepEqual(seen, ["/start", "/moved", "/moved"], "the next run starts in the new folder");
 	});
 });
 

@@ -1,17 +1,10 @@
 // One session's harness for a plugin's tests (`testHarness`, `/v1/testing`): the plugin's harness part run with an
-// agent on a faux model, its tools called by the model and from code-mode scripts, its prompt sections sent, the worker
-// reloaded and restarted. The worker is a host in the test's process, linked to a test server's host (in the same
-// process) as the session's worker, as the route links one, and loads what a session's worker loads for the part: the
-// base's facet, the things and harness plugins' worker facets, and the worker scripts the server ships of the plugins
-// under test. Everything on the server is real (the things layer, the plugins' server facets, admission); on the worker
-// the agent's held things come from the sessions plugin's own holding. Two things are fixtures: the session's settings
-// (one value naming the faux model) and the model (a test model provider thing whose answers the test sets, which keeps
-// the main conversation's latest request as the model received it).
+// agent on a faux model. The worker is a host in the test's process, linked to the test server's host as the route
+// links a session's worker. Everything on the server is real; only the session's settings and the model are fixtures.
 //
-// The agent works in a real session made for it below Pi (its workspace, its agent thing and its own agents' row, from
-// the session kind's make), so the holding holds the session's objects as in production. Nothing on the server starts
-// a worker of its own for it: a new session has no work for the start pass, and the server starts a session's worker
-// only when something routes to it, which the fixture's own linked worker answers.
+// The agent works in a real session made for it, so the holding holds the session's objects as in production. The
+// server starts no worker of its own for it: a new session has no work for the start pass, and a worker starts only
+// when something routes to it, which the fixture's linked worker answers.
 
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -65,6 +58,7 @@ import { ProviderDoc } from "@earendil-works/pi-durable";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import harnessWorker from "../../../../plugins/harness/worker.ts";
 import { serveHolding } from "../../../../plugins/sessions/holding.ts";
+import { sessionMentionWorker } from "../../../../plugins/sessions/session-expansion.ts";
 import { serveSettings } from "../../../../plugins/sessions/settings.ts";
 import { AgentStore } from "../../../../plugins/sessions/store.ts";
 import { sessionTools } from "../../../../plugins/sessions/tools.ts";
@@ -75,6 +69,7 @@ import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../../worker.
 import { FAUX_MODELS, FauxModelProvider } from "./faux-model-provider/contract.ts";
 import { owner } from "./identities.ts";
 import type { PagePerson } from "./open-page.ts";
+import { builtInPlugin } from "./plugin-facet.ts";
 import { TEST_MODEL_PROVIDER, testModelProvider } from "./test-model-provider.ts";
 import type { TestServer } from "./test-server.ts";
 
@@ -87,8 +82,8 @@ export type TestHarnessOptions = {
 	readonly plugins: readonly string[];
 	/**
 	 * Where the worker's settings come from: the fixture (the default: the faux model, `location` or none, no
-	 * conversation's own choices), or the session's agent thing (`"agent thing"`: its main conversation and each conversation's own
-	 * choices, as the sessions plugin follows them; its model set to the faux model at the setup).
+	 * conversation's own choices), or the session's agent thing (`"agent thing"`: its main conversation and each
+	 * conversation's own choices, as the sessions plugin follows them; its model set to the faux model at the setup).
 	 */
 	readonly settings?: "fixture" | "agent thing";
 	/**
@@ -178,6 +173,7 @@ export async function testHarness(
 	const provided = await realpath(TEST_MODEL_PROVIDER);
 	const first = await shippedScripts(runtime.value, dirs, provided, context);
 	if (!first.provided) throw new Error("testHarness: the test server has no TEST_MODEL_PROVIDER among its plugins");
+	const mentions = await realpath(builtInPlugin("mentions"));
 	const by = await owner(server, context);
 	const location = options.location ?? null;
 	const place = await agentPlace(server, by, location, context);
@@ -200,7 +196,9 @@ export async function testHarness(
 		session: place.session,
 		dir,
 		errors,
-		fixture: fixtureFacet(model, followed ? "followed" : settings),
+		fixture: fixtureFacet(model, followed ? "followed" : settings, {
+			mentions: first.scripts.some(({ plugin }) => plugin.dir === mentions),
+		}),
 	};
 	// The directory is the setup's until it succeeds: a failure (a cancellation too) leaves nothing behind.
 	let started: Worker | undefined;
@@ -431,15 +429,24 @@ async function agentModel(
 }
 
 /**
- * The fixture on the worker: the sessions plugin's holding (the agent's things, held as the worker), the session's
- * settings (the fixture's, or followed from the agent thing as the sessions plugin follows them), and the test model provider's part giving the faux provider while its thing is held.
+ * The fixture on the worker: the sessions plugin's holding (the agent's things, held as the worker), its tools, its
+ * mention type when the worker loads the mentions plugin (`beside.mentions`), the session's settings (the fixture's, or
+ * followed from the agent thing as the sessions plugin follows them), and the test model provider's part giving the
+ * faux provider while its thing is held.
  */
-function fixtureFacet(model: RecordingModel, settings: SessionSettings | "followed"): Facet<P4Principal> {
+function fixtureFacet(
+	model: RecordingModel,
+	settings: SessionSettings | "followed",
+	beside: { readonly mentions: boolean },
+): Facet<P4Principal> {
 	const providers = [model.provider];
 	return defineFacet<P4Principal>((host, self) => {
 		serveHolding(host);
-		// The sessions plugin's kinds' tools, as its worker facet gives them (the fixture stands in for that facet).
+		// The sessions plugin's kinds' tools and its mention type, as its worker facet gives them (the fixture stands in
+		// for that facet). In a Pi the mentions plugin always runs beside it; here only when the test loads it: a
+		// contribution to a registry nothing serves is reported (`registry_undeclared`) as the worker's error.
 		sessionTools(host);
+		if (beside.mentions) sessionMentionWorker(self);
 		if (settings === "followed") serveSettings(host);
 		else self.contribute(SessionSettings, settings);
 		thingHarness(self, FauxModelProvider, (things) =>

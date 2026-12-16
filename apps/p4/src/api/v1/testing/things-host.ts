@@ -1,12 +1,8 @@
-// A kind's test host (`kindServer`'s, and the things layer's own tests' `world`): the things plugin's server facet, the
-// base's `ServerRuntime` as far as the things plugin reads it, and the test's facets, loaded as modules on a host with a
-// SQLite store in a file of its own and the in-memory telemetry adapter (counted work), or none (a bench measuring
-// memory and time without the recorder's records); `reload` renews a plugin's facet object, as after an edit, and
-// `rows` reads a table of the things store from the file, as a test checks what is on disk. Chord's HTTP component is
-// loaded first (no listener), as the server's host always has it: a plugin contributing routes (Auth's, MCP's, the
-// sign-in's) finds the registry it contributes to served, and `fetch` answers a Web request as a server would. Only
-// `kindServer`'s narrow view of it (`KindServerHost`) is `/v1/testing`'s; the rest (`rows`, `runs`, `fetch`, `without`,
-// `crash`, the choice of telemetry) serves the built-ins' tests only (`kindServerOn`, `test/things/world.ts`).
+// A kind's test host (`kindServer`'s, and the things layer's own tests' `world`): the things plugin's server facet and
+// the test's facets on a host with a SQLite store in a file of its own. Telemetry is in-memory (counted work), or none
+// for a bench measuring memory and time without the recorder's records. Chord's HTTP component is loaded first (no
+// listener), as the server's host always has it, so a plugin contributing routes finds the registry served. Only
+// `KindServerHost` is `/v1/testing`'s; the rest serves the built-ins' tests only.
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -103,6 +99,8 @@ export type ThingsHostOptions = {
 	readonly at?: string;
 	readonly recording?: Recording;
 	readonly without?: readonly string[];
+	/** Chord's drain bound for a reload that must cut off a call the test holds open. */
+	readonly reloadDrainTimeout?: number;
 };
 
 /**
@@ -112,7 +110,7 @@ export type ThingsHostOptions = {
 export async function thingsHost(
 	context: Context,
 	more: readonly PluginFacet<P4Principal>[] = [],
-	{ at, recording = "recorded", without = [] }: ThingsHostOptions = {},
+	{ at, recording = "recorded", without = [], reloadDrainTimeout }: ThingsHostOptions = {},
 ): Promise<ThingsHost> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-things-"));
 	const path = at ?? join(dir, "store.sqlite");
@@ -133,6 +131,7 @@ export async function thingsHost(
 		store,
 		telemetry: recorder ?? NOOP_TELEMETRY_CONTEXT,
 		readyTimeout: 5000,
+		reloadDrainTimeout,
 		onError: (error) => errors.push(error),
 	});
 	const base = more.some(({ name }) => name === RUNTIME.name) ? [] : [RUNTIME];

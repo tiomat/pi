@@ -20,7 +20,8 @@
 // with its fix, and without a `kind` reads only the places; every kind the agents read is in agent form and every
 // namespace and make tool named is one `api()` shows; the `where` section tells a model offered no tools of no make,
 // follows a move of the session and a rename of its parent, and follows what may be made (a notebook made changes
-// nothing; Admin adds Defaults; the one Defaults made there takes it out); on a cold worker it keeps the line the
+// nothing; Admin adds coding tools, never session defaults, which shape only sessions made below; the one coding tools
+// made there takes it out); on a cold worker it keeps the line the
 // model read last until the session's path has come.
 
 import assert from "node:assert/strict";
@@ -58,6 +59,7 @@ import { NotesKind } from "@earendil-works/p4/v1/notes";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import { FIRST_DEFAULTS, SessionDefaultsKind } from "@earendil-works/p4/v1/sessions";
 import {
+	ids,
 	owner as machineOwner,
 	Place,
 	TEST_MODEL_PROVIDER,
@@ -251,12 +253,15 @@ describe("what the agents' conversation can call", () => {
 });
 
 describe("the inert places on the agents' paths", () => {
+	/** Every place's activity here: made, last touched and attention, as `RolePlaces` gives it with `activity`. */
+	const ACTIVITY = { madeAt: ids.epochMs(0), touchedAt: ids.epochMs(0), attention: "none" } as const;
 	const place = (ids: string[], role: RolePlaceRow["role"] = "editor"): RolePlaceRow => ({
 		workspace: id(ids.at(-1)!),
 		kind: "acme.team.team" as KindName,
 		name: ids.at(-1)!,
 		role,
 		path: ids.map((workspace) => ({ workspace: id(workspace), name: workspace })),
+		activity: ACTIVITY,
 	});
 	/** The step of `ids`' path down to `last`. */
 	const pathTo = (ids: string[], last: string) =>
@@ -275,6 +280,7 @@ describe("the inert places on the agents' paths", () => {
 		kind: "acme__team__team",
 		role,
 		path: pathTo(ids, ids.at(-1)!),
+		...ACTIVITY,
 	});
 
 	it("names each ancestor of the agents' places where they have none, once, on its path: no siblings, no children", () => {
@@ -932,6 +938,30 @@ describe("the extension in a session", () => {
 		}
 	});
 
+	it("gives each place with a role when it was made, its last input or answer and its attention, live", async () => {
+		const lab = await placeBelow(pi, "Lab");
+		await store.setRole({ workspace: lab, party: agents(), role: "editor", source: by(), by: by() }, context);
+		try {
+			type Activity = { readonly madeAt: number; readonly touchedAt: number; readonly attention: string };
+			const read = async () =>
+				(
+					parsed(
+						await script(`return await tools.pi__things__workspace__workspaces({ under: "${lab}" });`),
+					) as Activity[]
+				)[0]!;
+			const made = await read();
+			// A new place is touched by its make.
+			assert.ok(made.madeAt > 0 && made.touchedAt >= made.madeAt && made.attention === "none", "made, untouched");
+			await store.setFacts(
+				{ row: lab, kind: Place.name, touchedAt: ids.epochMs(1234), attention: "working" },
+				context,
+			);
+			assert.deepEqual(await read(), { ...made, touchedAt: 1234, attention: "working" }, "the place's facts as set");
+		} finally {
+			await store.unsetRole({ workspace: lab, party: agents() }, context);
+		}
+	});
+
 	it("gives a row's ticks as seen from the queried place: a tool opening the thing checks its own", async () => {
 		// A notebook in Pi, seen from a place where the agents are Viewer and from their session (Editor).
 		const at = await placeBelow(pi, "Read-only place");
@@ -1002,7 +1032,7 @@ describe("the extension in a session", () => {
 		}
 	});
 
-	it("follows what may be made: a notebook made changes nothing, Admin adds Defaults, the one Defaults here takes it out", async () => {
+	it("follows what may be made: a notebook made changes nothing, Admin adds coding tools, the one here takes it out", async () => {
 		await script("return 0;");
 		const before = h.sections().get("where");
 		await script('return await tools.pi__notes__notes__make({ name: "Another" });');
@@ -1010,11 +1040,13 @@ describe("the extension in a session", () => {
 		await store.setRole({ workspace: h.workspace, party: agents(), role: "admin", source: by(), by: by() }, context);
 		try {
 			await script("return 1;");
-			assert.match(h.sections().get("where")!, /pi__sessions__defaults__make/);
-			const made = await script("return await tools.pi__sessions__defaults__make({});");
+			// Session defaults never: they shape only sessions made below their place, and a session holds none.
+			assert.doesNotMatch(h.sections().get("where")!, /pi__sessions__defaults__make/);
+			assert.match(h.sections().get("where")!, /pi__tools__coding__make/);
+			const made = await script("return await tools.pi__tools__coding__make({});");
 			assert.equal(made.isError, false, made.text);
 			await script("return 2;");
-			assert.doesNotMatch(h.sections().get("where")!, /pi__sessions__defaults__make/);
+			assert.doesNotMatch(h.sections().get("where")!, /pi__tools__coding__make/);
 		} finally {
 			await store.setRole(
 				{ workspace: h.workspace, party: agents(), role: "editor", source: by(), by: by() },

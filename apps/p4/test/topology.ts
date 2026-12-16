@@ -31,7 +31,7 @@ import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { SERVER, workerPrincipal } from "../src/app.ts";
 import { CurrentWorkers } from "../src/current-workers.ts";
-import { inOneDirectory } from "../src/files.ts";
+import { inOneDirectory, serverLog } from "../src/files.ts";
 import { idlePluginsView } from "../src/idle-plugins-view.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { admitRoute, serverCoreFacet, usedRunner } from "../src/server.ts";
@@ -165,9 +165,11 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 	const used = usedRunner(server, context);
 	const dirs = inOneDirectory(dataDir);
 	const runtime: ServerRuntime = {
+		configDir: dirs.config,
 		dataDir,
 		stateDir: dirs.state,
 		cacheDir: dirs.cache,
+		modelCatalogOrigin: null,
 		// No environments plugin here: nothing reads it.
 		home: ids.folder(join(root, "home")),
 		machine: { user: userInfo().username, hostname: hostname() },
@@ -187,6 +189,9 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		supervised: false,
 		stop: () => {},
 		restart: () => {},
+		startCheck: () => Promise.reject(new Error("topology: no restart")),
+		failedStarts: [],
+		log: serverLog(dirs.state),
 		// No listener: no link to close.
 		closeLinks: () => {},
 	};

@@ -1,7 +1,5 @@
-// How long ago something happened, as session lists show it (`TimeAgo`, target §20 "Sessions in lists"): its largest
-// whole unit, narrow ("2m", "1h", "3d") in the reader's language, kept current by one minute clock every shown time
-// shares (its timer runs only while one is shown); nothing for a time never seen (`NO_TIME`). The coding rail's session
-// rows and the subagents' list draw it.
+// How long ago something happened, as session lists show it (`TimeAgo`, target §20 "Sessions in lists").
+// One minute clock keeps every shown time current; its timer runs only while one is shown.
 
 import { type EpochMs, NO_TIME } from "@earendil-works/p4/v1";
 import { useMessages } from "@earendil-works/p4/v1/web";
@@ -48,17 +46,21 @@ const MINUTE = 60_000;
 /** One clock for every shown time: the time, read again each minute while any is shown. */
 const minutes = minuteClock();
 
-/** A minute clock for `useSyncExternalStore`: its timer runs only while it has subscribers. */
+/**
+ * A minute clock for `useSyncExternalStore`: its timer runs only while it has subscribers; without one it reads the
+ * time to the minute (the same snapshot within a minute, as the store needs), so a time shown after a quiet spell is
+ * current from its first frame.
+ */
 function minuteClock() {
-	let now = Date.now() as EpochMs;
+	let now = thisMinute();
 	let timer: ReturnType<typeof setInterval> | undefined;
 	const listeners = new Set<() => void>();
 	return {
-		read: () => now,
+		read: () => (timer === undefined ? thisMinute() : now),
 		subscribe: (listener: () => void) => {
 			listeners.add(listener);
 			if (timer === undefined) {
-				now = Date.now() as EpochMs;
+				now = thisMinute();
 				timer = setInterval(() => {
 					now = Date.now() as EpochMs;
 					for (const notify of listeners) notify();
@@ -72,4 +74,9 @@ function minuteClock() {
 			};
 		},
 	};
+}
+
+/** The time now, to the minute. */
+function thisMinute(): EpochMs {
+	return (Math.floor(Date.now() / MINUTE) * MINUTE) as EpochMs;
 }

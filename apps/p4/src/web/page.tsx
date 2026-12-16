@@ -1,27 +1,32 @@
-// The page's entry (the base bundle the web surface builds from it at the first page request): Chord's page host with
-// p4's web modules, the shared packages listed in `KINDS.web` (`web-modules.ts`), and the base's page facet
-// (`page-facet.ts`), which serves the registries every page has (`PageRoot`, `PageConnection`, `Components`,
-// `LinkBase`) and follows a plain click on a link to an address of the page's own in place (`followLinks`), with the
-// connection its link reports. It renders the one slot, `PageRoot`, which the chrome plugin fills; everything else on
-// the page is a plugin. Light and dark follow the system through Elanor's tokens, so Chord's own themes are off.
-// Signing in: the page connects with the token a sign-in provider's route left in `localStorage`, as its link's second
-// subprotocol (the server answers the first, so the token is never echoed); no cookie. The token read at the start is
-// the page's for its life: its link, its reconnects and its Sign out use it (Sign out reads it from this tab's
-// `PAGE_SIGN_IN_STORAGE`). Without a token it shows itself signed out, in its one React root, and runs no plugin: the
-// plugins' scripts for a page with no sign-in speak for it (`SignedOutPageScripts`, put into the page's HTML by the
-// server, run by the head's own read of the token, which the entry follows). Once the server refuses its token (asked
-// before each reconnect), it forgets the token only while it is still the one kept (another tab may have kept a new
-// one) and loads again, as Sign out does: every signed-out page is one started without a token. It registers the
-// service worker (`public/sw.js`), which keeps the page and its code so the app starts without the network.
+// The page's entry, built into the base bundle: Chord's page host with p4's web modules and the base's page facet.
+// It renders the one slot, `PageRoot`, which the chrome plugin fills; everything else on the page is a plugin. Light
+// and dark follow the system through Elanor's tokens, so Chord's own themes are off.
+//
+// Signing in: the token a sign-in provider's route left in `localStorage` goes as the link's second subprotocol (the
+// server answers the first, so the token is never echoed); no cookie. The token read at the start is the page's for
+// its life: its link, its reconnects and its Sign out. Without a token the page shows itself signed out and runs no
+// plugin; the plugins' signed-out scripts (`SignedOutPageScripts`) run from the head's own read of the token, which
+// the entry follows. Once the server refuses the token (asked before each reconnect), the page forgets it only while
+// it is still the one kept (another tab may have kept a new one) and loads again, as Sign out does: every signed-out
+// page is one started without a token.
+//
+// The service worker (`public/sw.js`) keeps the page and its code so the app starts without the network.
+//
+// Every report of Chord's page goes to the console; a plugin's web facet that failed to load also goes to the server
+// (`page-plugins.ts`), so the owner and the agents see it beside the build failures.
 
 import "./page.css";
+import { HostProvider } from "@earendil-works/chord/react";
 import { startPage } from "@earendil-works/chord/web";
 import * as ElanorMarkdown from "@earendil-works/elanor-markdown/react";
 import * as Elanor from "@earendil-works/elanor-react";
 import type { ConnectionState, P4Principal } from "@earendil-works/p4/v1";
-import { HostProvider, PageRoot, useRegistry } from "@earendil-works/p4/v1/web";
+import { useRegistry } from "@earendil-works/p4/v1/web";
+import { PageRoot } from "@earendil-works/p4/v1/web/kit";
 import type { ReactNode } from "react";
 import * as ReactDomClient from "react-dom/client";
+import { CodeTokenizerContext } from "../api/v1/web/code-colors.ts";
+import { PageCommandScope } from "../api/v1/web/command-scope.ts";
 import { startPageHistory } from "../api/v1/web/route.ts";
 import {
 	forgetSignIn,
@@ -33,8 +38,9 @@ import {
 	TOKEN_PROTOCOL,
 } from "../app.ts";
 import { thingsPageFacet } from "../things/page-registries.ts";
-import { markdownEngines } from "./engines.ts";
+import { pageEngines } from "./engines.ts";
 import { type ConnectionFeed, pageFacet } from "./page-facet.ts";
+import { pagePluginReports } from "./page-plugins.ts";
 import { SignedOut } from "./signed-out.tsx";
 import { TooOld } from "./too-old.tsx";
 import { WEB_MODULES } from "./web-modules.ts";
@@ -55,18 +61,21 @@ const CONNECTION: ConnectionFeed = {
 const root = ReactDomClient.createRoot(document.getElementById("root")!);
 
 // One provider shares the engine instances and their loaded libraries across plugins.
-const ENGINES = markdownEngines();
+const ENGINES = pageEngines();
 
 /**
  * Renders `page` into the page's root. The page's CSP (`style-src 'self'`) blocks the inline `<style>` Base UI renders
  * to hide native scrollbars, so it renders none: Elanor's own CSS carries those rules for its parts (only Elanor's
  * scroll area and dropdown use them). One provider here covers every plugin: the Base UI parts on the page are the page
- * bundle's (Elanor's and the host packages), one instance with one context; so are Elanor's Markdown and its engines.
+ * bundle's (Elanor's and the host packages), one instance with one context; so are Elanor's Markdown and its engines,
+ * and the code colors sharing their Shiki (`useCodeColors`).
  */
 function show(page: ReactNode): void {
 	root.render(
 		<Elanor.CSPProvider disableStyleElements>
-			<ElanorMarkdown.MarkdownEnginesProvider engines={ENGINES}>{page}</ElanorMarkdown.MarkdownEnginesProvider>
+			<ElanorMarkdown.MarkdownEnginesProvider engines={ENGINES.markdown}>
+				<CodeTokenizerContext value={ENGINES.code}>{page}</CodeTokenizerContext>
+			</ElanorMarkdown.MarkdownEnginesProvider>
 		</Elanor.CSPProvider>,
 	);
 }
@@ -129,6 +138,7 @@ if (!("navigation" in window)) {
 
 /** Starts the page signed in with `token`: what its link and its Sign out use, whatever storage keeps later. */
 function start(token: string): void {
+	const reports = pagePluginReports();
 	void startPage<P4Principal>({
 		connect: () =>
 			new WebSocket(`${location.origin.replace(/^http/, "ws")}/chord`, [LINK_PROTOCOL, `${TOKEN_PROTOCOL}${token}`]),
@@ -144,10 +154,17 @@ function start(token: string): void {
 			connection = state;
 			setConnection?.(state);
 		},
+		onError: (error) => {
+			console.error("chord page:", error);
+			if (error.kind === "plugins") reports.failed(error.failed);
+		},
 		render: (host) => {
+			reports.started(host);
 			show(
 				<HostProvider host={host}>
-					<Root />
+					<PageCommandScope>
+						<Root />
+					</PageCommandScope>
 				</HostProvider>,
 			);
 		},

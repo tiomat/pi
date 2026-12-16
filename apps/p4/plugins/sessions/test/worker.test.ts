@@ -24,10 +24,11 @@ import {
 	type SessionId,
 	until,
 	untilAborted,
+	withTicks,
 } from "@earendil-works/p4/v1";
 import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { conversationKey } from "@earendil-works/p4/v1/harness";
-import { ModelProviderV1 } from "@earendil-works/p4/v1/providers";
+import { ModelProviderV2 } from "@earendil-works/p4/v1/providers";
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
 import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION, within } from "@earendil-works/p4/v1/testing";
 import {
@@ -233,7 +234,7 @@ describe("the settings", () => {
 		const settings = await worker.host.registry(SessionSettings, context);
 		const first = await until(settings, (value) => value !== undefined, within("the settings", context));
 		assert.deepEqual([first?.ended, known(first)?.model], [false, null]);
-		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m1"), thinking: "low" } as const;
+		const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m1"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		await until(settings, (value) => known(value)?.model?.model === "m1", within("the model", context));
 		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
@@ -260,7 +261,7 @@ describe("the settings", () => {
 			conversation: ROOT_CONVERSATION,
 			location,
 		});
-		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m1"), thinking: "low" } as const;
+		const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m1"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		const defaults = await until(
 			settings,
@@ -271,6 +272,29 @@ describe("the settings", () => {
 		assert.equal(known(defaults)?.conversations, known(moved)?.conversations);
 		await s.store.moveLocation({ agentThing: agent, conversation: ROOT_CONVERSATION, location: null }, context);
 		await until(settings, (value) => known(value)?.conversations.size === 0, within("the move dropped", context));
+	});
+
+	// An agent's `edit` moves it, and its script's next call works in the new place (a script that removed its worktree
+	// and moved back ran its next command in the removed folder): the move's answer comes after its state.
+	it("reach the harness before a move the worker makes answers: its next call works in the new place", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const worker = await workerOf(session);
+		const harness = await worker.harness(context);
+		const objects = await eventually(
+			() => harness.objects,
+			(held) => held !== undefined,
+		);
+		const configure = withTicks(objects!.agent, "configure")!;
+		const { location } = (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]!;
+		for (const folder of ["/one", "/two", "/three"]) {
+			const to = { machine: location!.machine, folder: await s.folder(folder) };
+			await worker.host.root(
+				(ctx) => configure.moveLocation({ conversation: ROOT_CONVERSATION, location: to }, ctx),
+				context,
+			);
+			assert.equal((await harness.location(ROOT_CONVERSATION, context))?.folder, to.folder);
+		}
 	});
 });
 
@@ -1211,7 +1235,8 @@ describe("the reporter", () => {
 });
 
 // Mario, 2026-12-09: two sessions told to sleep 60 s showed unread while they slept: the step's message, saying what it
-// does before its tool call, moved `answeredAt`, and unread ranked above working.
+// does before its tool call, moved `answeredAt`, and unread ranked above working. The rail re-sorted at every step of a
+// working session: a step moved `lastMessageAt`, its place in the lists.
 describe("the reporter's answers", () => {
 	it("moves answeredAt with a run's final answer only: a step and a long tool call read working, unread after", async () => {
 		const session = await s.session("Robot");
@@ -1257,16 +1282,26 @@ describe("the reporter's answers", () => {
 		const first = await eventually(facts, (row) => row.attention === "none" && answeredAt(row) > 0);
 		const read = answeredAt(first);
 		// The next run: a step saying what it does with a call of a long tool, then its final answer.
+		// The step is stamped far ahead, so a step that moved the session's newest message would show.
+		const stepAt = Date.now() + 3_600_000;
 		FAUX.setResponses([
 			fauxAssistantMessage([fauxText("Sleeping for 60 seconds."), fauxToolCall("sleep_call", {})], {
 				stopReason: "toolUse",
+				timestamp: stepAt,
 			}),
 			fauxAssistantMessage("Slept 60 seconds."),
 		]);
 		const asked = ask("sleep for 60 seconds");
 		await slept.entered.promise;
-		// The step is reported (its time the newest message's), the tool runs: working, the answer still the first.
+		// The step is reported, the tool runs: working, the answer still the first; the input moved the session, the
+		// step did not.
+		const agent = await s.agentOf(session);
+		await eventually(
+			async () => (await s.store.conversations.ofAgentThing.page({ agentThing: agent }, 2, context)).items[0]?.run,
+			(run) => run?.kind === "busy" && run.work?.step.kind === "tools",
+		);
 		const during = await eventually(facts, (row) => row.attention === "working" && row.touchedAt > first.touchedAt);
+		assert.ok(during.touchedAt < stepAt);
 		assert.equal(answeredAt(during), read);
 		for (const mark of [read, read - 1]) {
 			assert.equal(markOf({ ...during, marks: { [ReadAt.name]: mark } }), "working", `read at ${mark - read}`);
@@ -1275,6 +1310,7 @@ describe("the reporter's answers", () => {
 		await asked;
 		// Ended: its final answer moved answeredAt; unread for a viewer who read the first, read for one who saw it.
 		const after = await eventually(facts, (row) => row.attention === "none" && answeredAt(row) > read);
+		assert.ok(after.touchedAt < stepAt);
 		assert.equal(markOf({ ...after, marks: { [ReadAt.name]: read } }), "unread");
 		assert.equal(markOf({ ...after, marks: { [ReadAt.name]: answeredAt(after) } }), "idle");
 	});
@@ -1292,16 +1328,16 @@ describe("the reporter's locations", () => {
 			(await s.store.conversations.ofAgentThing.page({ agentThing: agent }, 2, context)).items[0];
 		await eventually(reported, (row) => row?.conversation === ROOT_CONVERSATION);
 		const { location } = (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]!;
-		const to = { machine: location!.machine, folder: ids.folder("/work") };
+		const to = { machine: location!.machine, folder: await s.folder("/work") };
 		const ann = await s.n.person("Ann");
 		await s.n.holding(ann, session, agent, (ref, ctx) =>
 			ref.moveLocation!({ conversation: ROOT_CONVERSATION, location: to }, ctx),
 		);
 		await eventually(
 			() => harness.location(ROOT_CONVERSATION, context),
-			(at) => at?.folder === "/work",
+			(at) => at?.folder === to.folder,
 		);
-		await eventually(reported, (row) => row?.location?.folder === "/work");
+		await eventually(reported, (row) => row?.location?.folder === to.folder);
 	});
 });
 
@@ -1423,7 +1459,7 @@ describe("reloads while in use", () => {
 		await worker.reload(SESSIONS, context);
 		await until(held, (value) => (value?.things.get(slot)?.length ?? 0) > 0, within("the holding again", context));
 		const settings = await worker.host.registry(SessionSettings, context);
-		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m9"), thinking: "low" } as const;
+		const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m9"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		await until(
 			settings,
@@ -1491,7 +1527,7 @@ describe("reloads while in use", () => {
 		const settings = await worker.host.registry(SessionSettings, context);
 		await until(settings, (value) => value !== undefined, within("the settings", context));
 		await s.n.world.reload(SESSIONS, context);
-		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m8"), thinking: "low" } as const;
+		const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m8"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		await until(
 			settings,
@@ -1644,7 +1680,8 @@ describe("the session's objects across a reload and an outage (Unit A review r15
 		);
 	});
 
-	it("publishes nothing and calls no part while the session's objects never go live; a submit goes on after the bound (Opus M2 b)", async () => {
+	// Waits out the harness's `READY_MS` (10 s): a slow case, every gate runs it in a lane of its own.
+	it("publishes nothing and calls no part while the session's objects never go live; a submit goes on after the bound (Opus M2 b) (slow)", async () => {
 		const session = await s.session("Robot");
 		// Its own agents' row unset: neither their workspace nor their agent thing admits them.
 		await s.n.things.unsetRole({ workspace: session, party: { kind: "agent", session } }, context);

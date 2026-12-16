@@ -1,13 +1,8 @@
-// The coding app's own registries and view tokens (`@earendil-works/p4/v1/web/coding`, target §19 "an app's own
-// registries", §20). Page-only: entries carry components. Any plugin contributes:
-// - `CodingRailSections`: the groups of the rail, in order (Active and Places are the coding plugin's own entries);
-// - `CodingRailRows`: how rows of one kind look in the rail and what their menu adds;
-// - `CodingRailActions`: menu items on rows of any kind.
-// The rail's look is two component tokens (`RailView`, `RailRowView`) that only render a headless model
-// (`rail-model.ts`): a plugin replaces one through `Components`, the first in plugin order winning. Every rule lives in
-// the model. A place's settings are its Settings face (the things layer's `Settings`), shown in the main area. The
-// start composer is a token too (`StartComposer`), so another app starts sessions the way the coding app does, and so
-// is the session frame (`SessionFrame`), so another app shows a session the way the coding app does.
+// The coding app's own registries and view tokens (`@earendil-works/p4/v1/web/coding`, target §19, §20).
+// Page-only: entries carry components. The rail's look is two component tokens that only render a headless model
+// (`rail-model.ts`), so every rule lives in the model; a plugin replaces one through `Components`, the first in plugin
+// order winning. The start composer and the session frame are tokens too, so another app starts and shows sessions
+// the way the coding app does.
 
 import type {
 	ChildPresence,
@@ -25,6 +20,7 @@ import type { RailModel } from "./rail-model.ts";
 
 export type {
 	HeldLevel,
+	LevelAnswer,
 	LevelFacts,
 	LevelModel,
 	LevelSource,
@@ -32,6 +28,7 @@ export type {
 	MenuLevels,
 	RailMenus,
 	RailModel,
+	RailSelection,
 	RowMenu,
 } from "./rail-model.ts";
 
@@ -88,7 +85,11 @@ export const CodingRailSections = codingPlugin.registry<readonly CodingRailSecti
 	{ version: 1 },
 );
 
-/** A menu item of the rail's rows: on every row, or where `appliesTo` holds; `order` 50-89 sits between the base's. */
+/**
+ * A menu item of the rail's rows: on every row, or where `appliesTo` holds; among the base items by `order` (Archive 5,
+ * Open in 10, New 20, Rename 30, Move 40, Copy link 50, Share 60, Disable here 65, Settings 90; a tie after the base's;
+ * Delete… always last), 70-89 its usual place.
+ */
 export type RailAction = {
 	readonly id: string;
 	readonly title: MessageData;
@@ -138,13 +139,21 @@ export const RailRowView = codingWeb.component<{ readonly row: RailRow; readonly
 /** What `StartComposer` takes: the place its Where starts at, and what follows the send that made a session. */
 export type StartComposerProps = {
 	readonly place: WorkspaceId;
-	/** Called with the session its first message made, once sent; left out, the session opens (`useLinks().open`). */
+	/**
+	 * Called with the session its first message made, once sent while the composer still shows; left out, the session
+	 * opens (`useLinks().open`).
+	 */
 	readonly onStarted?: ((session: SessionId) => void) | undefined;
 };
 
 /**
  * The coding app's start composer (`start-composer.tsx`): "What do you want to do?", where the session is made and
- * works, the first-login ask, and the composer whose first message makes the session there.
+ * works, the first-login ask, and the composer whose first message makes the session there (its files held until
+ * then, uploaded into that session). Layout for the placing view: it brings its own column, the conversation's
+ * (`TranscriptColumn`), so it fills its place's width (a place sized to its content gives it none) and its composer
+ * stands where a session's does when its place is as wide as a session's view and adds no side inset of its own (the
+ * coding app's start screen; a project's view in the app keeps the app's inset under its header, 16px in at each side
+ * in a narrow view).
  */
 export const StartComposer = codingWeb.component<StartComposerProps>("start-composer");
 

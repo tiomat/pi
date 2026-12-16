@@ -1,23 +1,22 @@
 // A thing's Settings face for a reader who manages it but isn't let in on it (`settings-view.tsx`, target §18, §21;
 // things-decisions 228: every row a reader sees opens), and Move for one they are let in on (`MoveDialog` moving a
-// thing), in a browser on the real store, at both widths: its name, where it lives, and exactly the reader's actions
+// thing), in a browser on the real store, on a desktop: its name, where it lives, and exactly the reader's actions
 // there: Delete for a Move holder of a thing living here, the Hide switch for a Hide holder of one from above, no Share
 // without Share, never a kind's part or Rename; Share and Hide, never Delete, for a thing from above of an agents-only
 // override kind (Opus S2; hiding one hides its kind from above here); never Move (a thing its reader isn't let in on is
-// deleted, hidden or shared, never moved); no page says "no access" or "Not let in". Skipped without
+// deleted, hidden or shared, never moved); no page says "no access" or "Not let in". The phone's runs, on the ticks
+// the seed gives, are on page stand-ins (`settings-face.stand-ins.test.tsx`, ERNDL-1768). Skipped without
 // `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { NotesKind } from "@earendil-works/p4/v1/notes";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE, pageWorld } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, pageWorld } from "@earendil-works/p4/v1/testing";
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { marksNoAccess } from "./share-page.ts";
 
-for (const [form, viewport] of [
-	["desktop", DESKTOP],
-	["phone", PHONE],
-] as const) {
+// The desktop's runs; the phone's are on page stand-ins (`settings-face.stand-ins.test.tsx`).
+for (const [form, viewport] of [["desktop", DESKTOP]] as const) {
 	describe(`a managed thing's Settings face (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("offers a Move holder exactly Delete on a thing living here", async () => {
 			// An Editor of Team (Move, Hide, no Share) with her own None row on Plan: a bare row of hers.
@@ -80,13 +79,19 @@ for (const [form, viewport] of [
 				for (const absent of ["[data-things-delete]", "[data-things-move-open]", "[data-things-share]"])
 					assert.ok(await w.gone(absent), absent);
 				// The switch works: hidden here, and shown again. Pressed once the face is drawn and still (its parts come as
-				// they load, moving the rows).
+				// they load, moving the rows). Each press waits for the state it makes: a wait for the state before it would
+				// pass before the press lands.
 				await w.shows("[data-things-thing-settings]:not([data-drawing])");
-				await w.page.browser.settled(`[data-things-hide="${notes}"]`);
-				await w.page.browser.click(`[data-things-hide="${notes}"]`);
-				await w.page.browser.wait(
-					`document.querySelector(${JSON.stringify(`[data-things-hide="${notes}"]`)})?.getAttribute("aria-checked") === "false"`,
-				);
+				const hideSwitch = `[data-things-hide="${notes}"]`;
+				const checked = (value: "true" | "false") =>
+					`document.querySelector(${JSON.stringify(hideSwitch)})?.getAttribute("aria-checked") === "${value}"`;
+				await w.page.browser.wait(checked("false"));
+				await w.page.browser.settled(hideSwitch);
+				await w.page.browser.click(hideSwitch);
+				await w.page.browser.wait(checked("true"));
+				await w.page.browser.settled(`${hideSwitch}:not([disabled])`);
+				await w.page.browser.click(hideSwitch);
+				await w.page.browser.wait(checked("false"));
 				assert.equal(await marksNoAccess(w), false);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {

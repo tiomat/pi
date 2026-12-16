@@ -1,11 +1,7 @@
-// The p4 server's bootstrap: everything that must exist before plugins can load, and nothing else. The data
-// directory's socket (`server.sock`, `local-socket.ts`) is taken first: it is the server's lock, and it answers the
-// command (what the server is, with its workers' pids, and the plugins' `ServerCommands`). Then the store, the host,
-// Chord's HTTP and plugins components, the route to session workers, the base's registries and the runner it uses (the
-// one runner with the plugins' wraps composed over it). A failed store (`storage_failed`) ends the server: the host
-// closed itself, so it closes and exits non-zero for the supervisor to start it again. The close releases the socket
-// last, after the store's close. The base's facet and the route's admission are exported for the test topology
-// (`test/topology.ts`).
+// The p4 server's bootstrap: everything that must exist before plugins can load, and nothing else.
+// `server.sock` is taken first: it is the server's lock; the close releases it last, after the store's close. A failed
+// store (`storage_failed`) ends the server: the host closed itself, so it exits non-zero for the supervisor to start it
+// again. The base's facet and the route's admission are exported for the test topology (`test/topology.ts`).
 
 import { mkdir, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -45,13 +41,21 @@ import {
 	type ListenAddress,
 } from "@earendil-works/chord/http";
 import type { JsonValue } from "@earendil-works/chord/json";
-import { createPlugins, type PluginsError, type PluginsState, type RolloutStep } from "@earendil-works/chord/plugins";
+import {
+	type AppApi,
+	createPlugins,
+	type FacetCache,
+	type PluginsError,
+	type PluginsState,
+	type RolloutStep,
+} from "@earendil-works/chord/plugins";
 import { type BuildMemo, type PageAssets, pageScripts, WEB_PREFIX, webSurface } from "@earendil-works/chord/surfaces";
 import * as v1 from "@earendil-works/p4/v1";
 import {
 	type EpochMs,
 	epochNow,
 	epochOf,
+	type FailedPlugin,
 	type FolderPath,
 	type PluginPath,
 	reportError,
@@ -75,6 +79,7 @@ import {
 	type WorkerRunnerWrap,
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
+import { mintedFolder } from "./api/v1/shared/ids.ts";
 import {
 	callerKey,
 	HEAD_SIGNED_OUT,
@@ -89,14 +94,25 @@ import { ApplyRecords } from "./apply-records.ts";
 import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { CurrentWorkers } from "./current-workers.ts";
-import { openPiDirs, openPrivateStore, type PiDirs, privateDirectory, takeStaged } from "./files.ts";
-import { PLUGIN_API, WEB_ENTRY } from "./install.ts";
+import {
+	type FailedStart,
+	openPiDirs,
+	openPrivateStore,
+	type PiDirs,
+	privateDirectory,
+	serverLog,
+	takeStaged,
+} from "./files.ts";
+import { CHECKOUT, PLUGIN_API, WEB_ENTRY } from "./install.ts";
 import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
-import { type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
+import { channelName, type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
 import { ObservedPlugins } from "./observed-plugins.ts";
+import { pagePluginsFacet } from "./page-plugins-server.ts";
 import { PluginFailures } from "./plugin-failures.ts";
 import { RouteRecovery } from "./route-recovery.ts";
+import { servePluginStateStore } from "./selection-store.ts";
+import { startCheck } from "./start-check.ts";
 import thingsServerFacet from "./things/server.ts";
 
 /** What the server's start takes. */
@@ -131,6 +147,16 @@ export type ServerOptions = {
 	 */
 	readonly memo?: BuildMemo;
 	/**
+	 * Plugin facets kept across the test run's processes (`testServer`'s, when the run made one); without one, the server
+	 * builds every facet (Chord's decision "A facet build cache for test harnesses").
+	 */
+	readonly facetCache?: FacetCache;
+	/**
+	 * The API plugins build against (`PLUGIN_API` unless given): where `@earendil-works/p4/v1/<plugin>` contracts come
+	 * from. A test server whose built-in plugins are a copy gives one whose contracts are the copy's.
+	 */
+	readonly api?: AppApi;
+	/**
 	 * What ends the server's process: the owner's stop (`stopped`: close, exit 0), a restart server code asked for
 	 * (`restart`: close, exit `RESTART_EXIT`, so a supervisor starts it again at once), or a failed store (`failed`:
 	 * close, exit non-zero, so a supervisor starts it again after a wait). Also asked while the server starts.
@@ -138,6 +164,10 @@ export type ServerOptions = {
 	readonly onStop: (end: ServerEnd) => void;
 	/** Whether a supervisor runs this server, so the exit `onStop` makes for a `restart` starts it again. */
 	readonly supervised: boolean;
+	/** The starts that died before this one served (`ServerRuntime.failedStarts`): its supervisor's, else none. */
+	readonly failedStarts: readonly FailedStart[];
+	/** Where it fetches live model catalogs (`ServerRuntime.modelCatalogOrigin`; `null`: none). */
+	readonly modelCatalogOrigin: string | null;
 	readonly onError: (error: ServerError) => void;
 };
 
@@ -157,6 +187,8 @@ export type ServerError =
 	| { readonly kind: "plugins"; readonly error: PluginsError }
 	/** A plugin of a root that is not required failed at the start (its build, evaluation or setup): left out. */
 	| { readonly kind: "plugin_failed"; readonly error: PluginFailure }
+	/** A plugin's web facet failed to load in an owner's page (its script threw there): once per new failure. */
+	| { readonly kind: "web_plugin_failed"; readonly error: FailedPlugin }
 	/** A base did not build (the page's) or scan (the server's, the workers'): not compared until it does. */
 	| { readonly kind: "base"; readonly base: ServerBase; readonly error: unknown }
 	/** The last apply's record could not be read at the start (taken as none) or written after an apply. */
@@ -194,8 +226,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		runner: undefined,
 		applying: undefined,
 	};
-	const taken = await takeSocket(serverSocket(dataDir), context, (request) => answer(request, answering, context));
-	if (taken.kind === "held") throw new Error(`p4: another server runs on ${dataDir}`);
+	const socket = serverSocket(dataDir);
+	const taken = await takeSocket(socket, context, (request) => answer(request, answering, context));
+	if (taken.kind === "held") {
+		// On Windows any local user may hold the pipe's name (`local-pipe.ts`): the person reads which name it is.
+		const pipe = process.platform === "win32" ? `, or another process holds ${channelName(socket)}` : "";
+		throw new Error(`p4: another server runs on ${dataDir}${pipe}`);
+	}
 	const closers: ((context: Context) => Promise<void> | void)[] = [() => taken.socket.release()];
 	let closing: Promise<void> | undefined;
 	const close = (ctx: Context): Promise<void> => {
@@ -212,7 +249,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		await takeStaged(dataDir);
 		await privateDirectory(join(dataDir, "server"));
 		// Made now, so the plugin watcher watches a root nobody created yet (the user's): a plugin added later is seen.
-		for (const { path } of options.roots) await mkdir(path, { recursive: true });
+		// Private when made: a root others may write to is refused at the next open (`openCodeDir`), whatever the umask.
+		for (const { path } of options.roots) await mkdir(path, { recursive: true, mode: 0o700 });
 		const store = await openPrivateStore(join(dataDir, "server", "store.sqlite"), context);
 		closers.push((ctx) => store.close(ctx));
 		const listen = { host: "127.0.0.1", port: options.port };
@@ -244,6 +282,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			host,
 			{
 				listen,
+				closeTimeout: HTTP_CLOSE_MS,
 				links: {
 					path: "/chord",
 					opened: (request, authenticated, closeLink) => {
@@ -282,10 +321,11 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			createPlugins(
 				{
 					roots: options.roots,
-					api: PLUGIN_API,
+					api: options.api ?? PLUGIN_API,
 					kinds: KINDS,
 					// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
 					publicPath: `${WEB_PREFIX}assets/`,
+					...(options.facetCache === undefined ? {} : { cache: options.facetCache }),
 					onError: (error) => options.onError({ kind: "plugins", error }),
 				},
 				context,
@@ -386,9 +426,11 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		answering.applying = applying;
 		let listening: ListenAddress | undefined;
 		const runtime: ServerRuntime = {
+			configDir: dirs.config,
 			dataDir,
 			stateDir: dirs.state,
 			cacheDir: dirs.cache,
+			modelCatalogOrigin: options.modelCatalogOrigin,
 			home,
 			machine: { user: userInfo().username, hostname: hostname() },
 			host,
@@ -412,6 +454,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			supervised: options.supervised,
 			stop: () => options.onStop({ kind: "stopped" }),
 			restart: () => options.onStop({ kind: "restart" }),
+			startCheck: (ctx) => startCheck(CHECKOUT, ctx),
+			failedStarts: options.failedStarts,
+			log: serverLog(dirs.state),
 			closeLinks: (signIn) => signInLinks.close(signIn),
 		};
 		const core = [
@@ -419,6 +464,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			{ name: "chord.web", facet: web.facet },
 			{ name: "pi.page", facet: pageFacet(await pageAssets()) },
 			{ name: "pi.server", facet: serverCoreFacet(runtime) },
+			{
+				name: "pi.page-plugins",
+				facet: pagePluginsFacet(failures, (error) => options.onError({ kind: "web_plugin_failed", error })),
+			},
 			{ name: "pi.things", facet: thingsServerFacet },
 			{ name: "pi.signed-in", facet: SIGNED_IN },
 			...(options.facets ?? []),
@@ -435,7 +484,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// Pages go out once nothing of the start can fail: one served earlier would be a failed start's.
 		signedOutPageScripts.resolve(signedOut);
 		starting = false;
-		answering.status = { kind: "running", port: listening.port, version: options.version, startedAt: epochNow() };
+		answering.status = {
+			kind: "running",
+			port: listening.port,
+			version: options.version,
+			startedAt: epochNow(),
+			failedStarts: options.failedStarts,
+		};
 		answering.host = host;
 		return { dataDir, port: listening.port, runtime, runner: used, plugins: plugins.state, close };
 	} catch (error) {
@@ -447,14 +502,23 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 }
 
 /**
+ * How long a stop waits for the sockets it closed and the requests still running (Chord's default is 30 s): a page whose
+ * tab sleeps (a Mac asleep, a background phone app) never answers the close, and a restart waited the whole 30 s for
+ * it. Pages reconnect after a restart anyway; a request still running then is cut off after this.
+ */
+const HTTP_CLOSE_MS = 3_000;
+
+/**
  * This device's home, `path` as a real full path (`ServerRuntime.home`: a home behind a link lists as its target), an
  * existing folder; anything else refuses the start, once, rather than give every session an unusable folder.
  */
 async function homeFolder(path: string): Promise<FolderPath> {
 	const real = await realpath(path);
 	if (!(await stat(real)).isDirectory()) throw new Error(`p4: the home ${path} is no folder`);
-	// `realpath` answers a full path.
-	return real as FolderPath;
+	// This device's own realpath: the machine's spelling, minted as every placed folder is.
+	const home = mintedFolder(real);
+	if (!home.ok) throw new Error(`p4: the home ${path} can't be a folder of a location: ${home.why}`);
+	return home.value;
 }
 
 /** The error of a listen on `address` that failed with `cause`: `EADDRINUSE` names the port. */
@@ -583,7 +647,13 @@ async function closeAll(closers: readonly ((context: Context) => Promise<void> |
 type Answering = {
 	status:
 		| { readonly kind: "starting" }
-		| { readonly kind: "running"; readonly port: number; readonly version: string; readonly startedAt: EpochMs };
+		| {
+				readonly kind: "running";
+				readonly port: number;
+				readonly version: string;
+				readonly startedAt: EpochMs;
+				readonly failedStarts: readonly FailedStart[];
+		  };
 	host: Host<P4Principal> | undefined;
 	runner: UsedRunner | undefined;
 	/** The apply path, once made: a status says what an apply in flight waits on. */
@@ -629,7 +699,8 @@ export const SIGNED_IN: Facet<P4Principal> = defineFacet<P4Principal>((_host, se
 );
 
 /**
- * The base's facet: it serves `ServerRuntime` (the process values), `WorkerRunners` (the one runner: the first by
+ * The base's facet: it serves `ServerRuntime` (the process values), `PluginStateStore` (the plugins' switches and
+ * sources, `selection-store.ts`), `WorkerRunners` (the one runner: the first by
  * plugin name, a second one reported as a conflict), `WorkerRunnerWraps` (in plugin order), `LinkOpened` (every hook
  * called, in plugin order), `SignedOutPageScripts` (in plugin order, composed into the page's inline script once),
  * and `ServerCommands` (each name's first command by plugin name; a second one of a name is reported as a conflict).
@@ -637,6 +708,7 @@ export const SIGNED_IN: Facet<P4Principal> = defineFacet<P4Principal>((_host, se
 export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
 	return defineFacet<P4Principal>((host) => {
 		host.serve(ServerRuntime, { compose: () => runtime });
+		servePluginStateStore(host);
 		host.serve(WorkerRunners, {
 			compose: ([first, ...others], { report }) => {
 				// Two runners would each start workers of one session's store: a misconfiguration, never a choice.
@@ -728,7 +800,7 @@ function pageHtml(nonce: string, assets: PageAssets, signedOut: string): string 
 		'<html lang="en">',
 		"<head>",
 		'<meta charset="utf-8">',
-		'<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">',
+		'<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">',
 		"<title>Pi</title>",
 		`<script nonce="${nonce}">${signedOut}</script>`,
 		...INSTALLABLE_HEAD,

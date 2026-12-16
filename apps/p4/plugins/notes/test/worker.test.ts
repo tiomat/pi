@@ -5,7 +5,7 @@
 // `order` change it, as the agents. A notebook they may only read refuses a write with what they may do and the fix; a
 // role taken back between two calls refuses the second; an id of another kind is refused as unreachable. A mentioned
 // notebook expands to its first page of notes, one per line, and says what it left out; one at a place where the
-// agents have no role is unavailable: no id, no content.
+// agents have no role is unavailable: its id, no content.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -175,6 +175,8 @@ describe("the notes kind's tools", () => {
 	});
 
 	it("refuse an id of another kind as unreachable", async () => {
+		// Session defaults at a place where the agents have a role (none is made in a session: it shapes nothing there).
+		const workspace = await place("Another kind", "editor");
 		const defaults = await t.host.root(
 			async (ctx) =>
 				(
@@ -182,7 +184,7 @@ describe("the notes kind's tools", () => {
 						await ctx.get(Things, {}),
 						SessionDefaultsKind,
 						{
-							workspace: h.workspace,
+							workspace,
 							name: "Mine",
 							input: { defaults: { model: null, location: null, shared: true, opensWith: null } },
 							by,
@@ -263,8 +265,8 @@ describe("a mentioned notebook", () => {
 		const refused = await expanded(none);
 		assert.deepEqual(
 			[refused.mention.outcome, texts(refused).some((text) => text.includes(none))],
-			["unavailable", false],
-			"out of reach: no id",
+			["unavailable", true],
+			"out of reach: its id, no content",
 		);
 	});
 });

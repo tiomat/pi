@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Publishes what scripts/appcast.sh made to dl.earendil.com (ERNDL-1384, ERNDL-1608; earendil-pkg's README,
 # "dl.earendil.com: desktop apps"), as CI's publish job runs it: each file of <folder>/upload in its order, the new
 # DMG and its deltas first (`PUT <channel>/files/<file>?sha=<commit>` with the file's sha256, which dl checks while
@@ -15,6 +15,7 @@
 #
 #   ./scripts/publish.sh <folder> <feed URL> <commit>
 set -euo pipefail
+unset CDPATH
 [ $# = 3 ] || {
 	echo "usage: publish.sh <folder> <feed URL> <commit>" >&2
 	exit 1
